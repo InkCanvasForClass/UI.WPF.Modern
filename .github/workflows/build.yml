@@ -57,12 +57,14 @@ jobs:
         run: >-
           msbuild iNKORE.UI.WPF.Modern.sln -restore
           -p:Configuration=Release "-p:Platform=Any CPU" -p:ContinuousIntegrationBuild=true $env:VERSION_ARG
+          -p:CIAssemblyInformationalVersion=${{ steps.version.outputs.version }}
 
       - name: Build ListView performance harness
         shell: pwsh
         run: >-
           msbuild tests/Performance/ListViewPerformance.csproj -restore
           -p:Configuration=Release "-p:Platform=Any CPU" -p:ContinuousIntegrationBuild=true $env:VERSION_ARG
+          -p:CIAssemblyInformationalVersion=${{ steps.version.outputs.version }}
 
       - name: Setup .NET SDK for WPF tests
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
