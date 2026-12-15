@@ -590,16 +590,9 @@ public sealed class ThemeAndControlSmokeTests
     private static int CountGeneratedContainers<TContainer>(ItemsControl itemsControl)
         where TContainer : DependencyObject
     {
-        var count = 0;
-        for (var index = 0; index < itemsControl.Items.Count; index++)
-        {
-            if (itemsControl.ItemContainerGenerator.ContainerFromIndex(index) is TContainer)
-            {
-                count++;
-            }
-        }
-
-        return count;
+        // ContainerFromIndex in a full Items.Count loop makes this diagnostic O(total items).
+        // The visual tree contains only realized containers when virtualization is active.
+        return CountVisualDescendants<TContainer>(itemsControl);
     }
 
     private static int CountVisualDescendants<TElement>(DependencyObject root)
