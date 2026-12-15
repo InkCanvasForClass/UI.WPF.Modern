@@ -21,14 +21,30 @@ public sealed class ThemeAndControlSmokeTests
     {
         RunOnSta(() =>
         {
-            VerifyThemeResourcesAndControls();
-            VerifyWheelAtBoundaryBubblesWithoutStickingAnimation();
-            VerifyListViewVirtualizationWithHeaderAndFooter();
-            VerifyGroupedListViewKeepsVirtualizationEnabled();
-            VerifyListViewTemplateBudgetAndMultiSelectState();
-            VerifyScrollAnimationCanBeDisabledAndRapidWheelInputConverges();
-            VerifyDataGridRowAndColumnVirtualization();
+            var failures = new List<string>();
+            RunScenario("Theme/control loading", VerifyThemeResourcesAndControls, failures);
+            RunScenario("Nested scroll boundary", VerifyWheelAtBoundaryBubblesWithoutStickingAnimation, failures);
+            RunScenario("ListView virtualization with header/footer", VerifyListViewVirtualizationWithHeaderAndFooter, failures);
+            RunScenario("Grouped ListView virtualization", VerifyGroupedListViewKeepsVirtualizationEnabled, failures);
+            RunScenario("ListView template and multi-select", VerifyListViewTemplateBudgetAndMultiSelectState, failures);
+            RunScenario("Scroll animation and rapid wheel input", VerifyScrollAnimationCanBeDisabledAndRapidWheelInputConverges, failures);
+            RunScenario("DataGrid row/column virtualization", VerifyDataGridRowAndColumnVirtualization, failures);
+
+            Assert.True(failures.Count == 0,
+                "One or more control regression scenarios failed:" + Environment.NewLine + string.Join(Environment.NewLine, failures));
         });
+    }
+
+    private static void RunScenario(string name, Action scenario, ICollection<string> failures)
+    {
+        try
+        {
+            scenario();
+        }
+        catch (Exception exception)
+        {
+            failures.Add($"{name}: {exception.GetBaseException().GetType().Name}: {exception.GetBaseException().Message}");
+        }
     }
 
     private static void VerifyThemeResourcesAndControls()
