@@ -59,6 +59,14 @@ jobs:
           msbuild tests/Performance/ListViewPerformance.csproj -restore
           -p:Configuration=Release "-p:Platform=Any CPU" -p:ContinuousIntegrationBuild=true $env:VERSION_ARG
 
+      - name: Setup .NET SDK for WPF tests
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 6.0.x
+
+      - name: Run control smoke tests
+        run: dotnet test tests/ControlSmokeTests/ControlSmokeTests.csproj --configuration Release --logger "console;verbosity=normal"
+
       - name: Pack
         shell: pwsh
         run: >-
