@@ -12,6 +12,7 @@ using iNKORE.UI.WPF.Modern.Controls;
 using iNKORE.UI.WPF.Modern.Controls.Helpers;
 using iNKORE.UI.WPF.Modern.Controls.Primitives;
 using Xunit;
+using WpfListViewItem = System.Windows.Controls.ListViewItem;
 
 namespace iNKORE.UI.WPF.Modern.ControlSmokeTests;
 
@@ -202,7 +203,7 @@ public sealed class ThemeAndControlSmokeTests
         var window = ShowInWindow(listView, 680, 440);
         try
         {
-            var realized = CountGeneratedContainers<ListViewItem>(listView);
+            var realized = CountGeneratedContainers<WpfListViewItem>(listView);
             Assert.InRange(realized, 1, items.Length / 4);
             Assert.True(ContainsText(listView, "LIST HEADER MARKER"), "ListView header content must remain visible.");
 
@@ -255,7 +256,7 @@ public sealed class ThemeAndControlSmokeTests
         var window = ShowInWindow(listView, 680, 440);
         try
         {
-            var realized = CountGeneratedContainers<ListViewItem>(listView);
+            var realized = CountGeneratedContainers<WpfListViewItem>(listView);
             Assert.InRange(realized, 1, items.Length / 4);
             Assert.True(ContainsText(listView, "GRID VIEW HEADER MARKER"));
 
@@ -297,7 +298,7 @@ public sealed class ThemeAndControlSmokeTests
             Assert.True(ScrollViewer.GetCanContentScroll(listView),
                 "Grouped ListView must not switch to physical scrolling when grouping virtualization is enabled.");
 
-            var realizedItems = CountVisualDescendants<ListViewItem>(listView);
+            var realizedItems = CountVisualDescendants<WpfListViewItem>(listView);
             Assert.InRange(realizedItems, 1, items.Length / 4);
         }
         finally
@@ -319,7 +320,7 @@ public sealed class ThemeAndControlSmokeTests
         {
             // The disabled-state storyboard keeps the checkbox visible during its exit transition.
             PumpDispatcher(single.Dispatcher, 400);
-            var item = Assert.IsType<ListViewItem>(single.ItemContainerGenerator.ContainerFromIndex(0));
+            var item = Assert.IsType<WpfListViewItem>(single.ItemContainerGenerator.ContainerFromIndex(0));
             item.ApplyTemplate();
             var multiSelectSquare = Assert.IsAssignableFrom<FrameworkElement>(
                 item.Template.FindName("MultiSelectSquare", item));
@@ -349,7 +350,7 @@ public sealed class ThemeAndControlSmokeTests
         var multipleWindow = ShowInWindow(multiple, 500, 240);
         try
         {
-            var item = Assert.IsType<ListViewItem>(multiple.ItemContainerGenerator.ContainerFromIndex(0));
+            var item = Assert.IsType<WpfListViewItem>(multiple.ItemContainerGenerator.ContainerFromIndex(0));
             item.ApplyTemplate();
             var multiSelectSquare = Assert.IsAssignableFrom<FrameworkElement>(
                 item.Template.FindName("MultiSelectSquare", item));
