@@ -53,6 +53,12 @@ jobs:
           msbuild iNKORE.UI.WPF.Modern.sln -restore
           -p:Configuration=Release "-p:Platform=Any CPU" -p:ContinuousIntegrationBuild=true $env:VERSION_ARG
 
+      - name: Build ListView performance harness
+        shell: pwsh
+        run: >-
+          msbuild tests/Performance/ListViewPerformance.csproj -restore
+          -p:Configuration=Release "-p:Platform=Any CPU" -p:ContinuousIntegrationBuild=true $env:VERSION_ARG
+
       - name: Pack
         shell: pwsh
         run: >-
