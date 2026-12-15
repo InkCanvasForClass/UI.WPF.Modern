@@ -71,7 +71,7 @@
     </ItemGroup>
 
     <!-- Set in a target because PackageVersion isn't defined yet when this file is evaluated. -->
-    <Target Name="SetNuspecProperties" BeforeTargets="GenerateNuspec">
+    <Target Name="SetNuspecProperties" BeforeTargets="_GetOutputItemsFromPack">
         <PropertyGroup>
             <NuspecProperties>$(NuspecProperties);version=$(PackageVersion)</NuspecProperties>
             <NuspecProperties>$(NuspecProperties);configuration=$(Configuration)</NuspecProperties>
