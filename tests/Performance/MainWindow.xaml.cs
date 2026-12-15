@@ -109,9 +109,9 @@ public partial class MainWindow : Window
         finally
         {
             _isRunning = false;
-            if (sender is Button runButton)
+            if (sender is Button buttonToEnable)
             {
-                runButton.IsEnabled = true;
+                buttonToEnable.IsEnabled = true;
             }
         }
     }
@@ -160,9 +160,9 @@ public partial class MainWindow : Window
         }
         finally
         {
-            if (sender is Button appendButton)
+            if (sender is Button appendButtonToEnable)
             {
-                appendButton.IsEnabled = true;
+                appendButtonToEnable.IsEnabled = true;
             }
         }
     }
@@ -381,7 +381,7 @@ public partial class MainWindow : Window
         return count;
     }
 
-    private static TElement FindVisualDescendant<TElement>(DependencyObject root)
+    private static TElement? FindVisualDescendant<TElement>(DependencyObject root)
         where TElement : DependencyObject
     {
         if (root is TElement match)
@@ -397,7 +397,7 @@ public partial class MainWindow : Window
         int childCount = VisualTreeHelper.GetChildrenCount(root);
         for (int index = 0; index < childCount; index++)
         {
-            TElement descendant = FindVisualDescendant<TElement>(VisualTreeHelper.GetChild(root, index));
+            TElement? descendant = FindVisualDescendant<TElement>(VisualTreeHelper.GetChild(root, index));
             if (descendant != null)
             {
                 return descendant;
