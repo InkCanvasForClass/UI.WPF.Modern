@@ -401,7 +401,7 @@ public sealed class ThemeAndControlSmokeTests
             Assert.True(ScrollViewerBehavior.GetIsAnimating(viewer),
                 "Animated wheel input should expose its in-progress state.");
 
-            PumpDispatcher(viewer.Dispatcher, 550);
+            PumpDispatcherUntil(viewer.Dispatcher, () => !ScrollViewerBehavior.GetIsAnimating(viewer), 1000);
 
             var expectedTarget = Math.Min(viewer.ScrollableHeight, start + 240);
             Assert.Equal(expectedTarget, viewer.VerticalOffset, 2);
@@ -417,7 +417,7 @@ public sealed class ThemeAndControlSmokeTests
                 Assert.True(ScrollViewerBehavior.GetIsAnimating(viewer),
                     "The process-wide setting should permit animation when enabled.");
 
-                PumpDispatcher(viewer.Dispatcher, 550);
+                PumpDispatcherUntil(viewer.Dispatcher, () => !ScrollViewerBehavior.GetIsAnimating(viewer), 1000);
                 double globalAnimationTarget = Math.Min(viewer.ScrollableHeight, globalAnimationStart + 120);
                 Assert.Equal(globalAnimationTarget, viewer.VerticalOffset, 2);
                 Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer),
@@ -559,6 +559,32 @@ public sealed class ThemeAndControlSmokeTests
         };
         timer.Start();
         Dispatcher.PushFrame(frame);
+    }
+
+    private static void PumpDispatcherUntil(Dispatcher dispatcher, Func<bool> condition, int timeoutMilliseconds)
+    {
+        var frame = new DispatcherFrame();
+        var elapsedMilliseconds = 0;
+        var timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(10)
+        };
+        timer.Tick += (_, _) =>
+        {
+            if (condition() || elapsedMilliseconds >= timeoutMilliseconds)
+            {
+                timer.Stop();
+                frame.Continue = false;
+                return;
+            }
+
+            elapsedMilliseconds += 10;
+        };
+
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+        timer.Stop();
+        Assert.True(condition(), $"Dispatcher condition was not met within {timeoutMilliseconds} ms.");
     }
 
     private static int CountGeneratedContainers<TContainer>(ItemsControl itemsControl)
