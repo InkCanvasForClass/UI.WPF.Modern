@@ -442,8 +442,9 @@ namespace iNKORE.UI.WPF.Modern.Controls
             }
 
             double finalOffset = VerticalOffset;
-            ScrollViewerBehavior.SetVerticalOffset(this, finalOffset);
             BeginAnimation(ScrollViewerBehavior.VerticalOffsetProperty, null);
+            ScrollViewerBehavior.SetVerticalOffset(this, finalOffset);
+            ScrollToVerticalOffset(finalOffset);
             _verticalScrollAnimation = null;
             _isVerticalAnimationActive = false;
             LastVerticalLocation = VerticalOffset;
@@ -458,8 +459,9 @@ namespace iNKORE.UI.WPF.Modern.Controls
             }
 
             double finalOffset = HorizontalOffset;
-            ScrollViewerBehavior.SetHorizontalOffset(this, finalOffset);
             BeginAnimation(ScrollViewerBehavior.HorizontalOffsetProperty, null);
+            ScrollViewerBehavior.SetHorizontalOffset(this, finalOffset);
+            ScrollToHorizontalOffset(finalOffset);
             _horizontalScrollAnimation = null;
             _isHorizontalAnimationActive = false;
             LastHorizontalLocation = HorizontalOffset;
@@ -473,8 +475,8 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 targetOffset = Math.Max(0, Math.Min(ScrollableHeight, targetOffset));
                 _verticalScrollAnimation = null;
                 _isVerticalAnimationActive = false;
-                ScrollViewerBehavior.SetVerticalOffset(this, targetOffset);
                 BeginAnimation(ScrollViewerBehavior.VerticalOffsetProperty, null);
+                ScrollViewerBehavior.SetVerticalOffset(this, targetOffset);
                 ScrollToVerticalOffset(targetOffset);
                 LastVerticalLocation = VerticalOffset;
             }
@@ -483,8 +485,8 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 targetOffset = Math.Max(0, Math.Min(ScrollableWidth, targetOffset));
                 _horizontalScrollAnimation = null;
                 _isHorizontalAnimationActive = false;
-                ScrollViewerBehavior.SetHorizontalOffset(this, targetOffset);
                 BeginAnimation(ScrollViewerBehavior.HorizontalOffsetProperty, null);
+                ScrollViewerBehavior.SetHorizontalOffset(this, targetOffset);
                 ScrollToHorizontalOffset(targetOffset);
                 LastHorizontalLocation = HorizontalOffset;
             }
