@@ -379,7 +379,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 return;
             }
 
-            double finalOffset = VerticalOffset;
+            double finalOffset = animation.To ?? VerticalOffset;
             BeginAnimation(ScrollViewerBehavior.VerticalOffsetProperty, null);
             ScrollViewerBehavior.SetVerticalOffset(this, finalOffset);
             ScrollToVerticalOffset(finalOffset);
@@ -396,7 +396,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 return;
             }
 
-            double finalOffset = HorizontalOffset;
+            double finalOffset = animation.To ?? HorizontalOffset;
             BeginAnimation(ScrollViewerBehavior.HorizontalOffsetProperty, null);
             ScrollViewerBehavior.SetHorizontalOffset(this, finalOffset);
             ScrollToHorizontalOffset(finalOffset);
