@@ -1,7 +1,6 @@
 ﻿using iNKORE.UI.WPF.Modern.Controls.Helpers;
 using iNKORE.UI.WPF.Modern.Controls.Primitives;
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
@@ -19,13 +18,10 @@ namespace iNKORE.UI.WPF.Modern.Controls
         private bool _isHorizontalAnimationActive;
         private DoubleAnimation _verticalScrollAnimation;
         private DoubleAnimation _horizontalScrollAnimation;
-        private static readonly object s_instancesLock = new object();
-        private static readonly List<WeakReference<ScrollViewerEx>> s_instances = new List<WeakReference<ScrollViewerEx>>();
-        private static volatile bool s_isGlobalScrollAnimationEnabled = true;
+        private static bool s_isGlobalScrollAnimationEnabled = true;
 
         public ScrollViewerEx()
         {
-            RegisterInstance(this);
             Loaded += OnLoaded;
             var valueSource = DependencyPropertyHelper.GetValueSource(this, AutoPanningMode.IsEnabledProperty).BaseValueSource;
             if (valueSource == BaseValueSource.Default)
@@ -35,75 +31,17 @@ namespace iNKORE.UI.WPF.Modern.Controls
         }
 
         /// <summary>
-        /// Gets or sets the process-wide switch that enables or disables smooth scrolling for all ScrollViewerEx instances.
-        /// A local IsScrollAnimationEnabled value can additionally disable animation for an individual viewer.
+        /// Gets or sets the process-wide switch that enables or disables animations for subsequent scroll requests.
+        /// An animation that is already running is allowed to finish. A local IsScrollAnimationEnabled value can
+        /// additionally disable animation for an individual viewer.
         /// </summary>
         public static bool IsGlobalScrollAnimationEnabled
         {
             get => s_isGlobalScrollAnimationEnabled;
-            set
-            {
-                if (s_isGlobalScrollAnimationEnabled == value)
-                {
-                    return;
-                }
-
-                s_isGlobalScrollAnimationEnabled = value;
-                if (value)
-                {
-                    return;
-                }
-
-                foreach (var viewer in GetRegisteredInstances())
-                {
-                    if (viewer.Dispatcher.HasShutdownStarted || viewer.Dispatcher.HasShutdownFinished)
-                    {
-                        continue;
-                    }
-
-                    if (viewer.Dispatcher.CheckAccess())
-                    {
-                        viewer.FinishActiveAnimations();
-                    }
-                    else
-                    {
-                        viewer.Dispatcher.BeginInvoke(new Action(viewer.FinishActiveAnimations));
-                    }
-                }
-            }
+            set => s_isGlobalScrollAnimationEnabled = value;
         }
 
         private bool CanAnimateScroll => IsScrollAnimationEnabled && IsGlobalScrollAnimationEnabled;
-
-        private static void RegisterInstance(ScrollViewerEx viewer)
-        {
-            lock (s_instancesLock)
-            {
-                s_instances.RemoveAll(reference => !reference.TryGetTarget(out _));
-                s_instances.Add(new WeakReference<ScrollViewerEx>(viewer));
-            }
-        }
-
-        private static List<ScrollViewerEx> GetRegisteredInstances()
-        {
-            var viewers = new List<ScrollViewerEx>();
-            lock (s_instancesLock)
-            {
-                for (int index = s_instances.Count - 1; index >= 0; index--)
-                {
-                    if (s_instances[index].TryGetTarget(out var viewer))
-                    {
-                        viewers.Add(viewer);
-                    }
-                    else
-                    {
-                        s_instances.RemoveAt(index);
-                    }
-                }
-            }
-
-            return viewers;
-        }
 
         #region Orientation
 
