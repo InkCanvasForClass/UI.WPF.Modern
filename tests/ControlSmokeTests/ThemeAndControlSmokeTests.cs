@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using iNKORE.UI.WPF.Modern.Controls;
 using iNKORE.UI.WPF.Modern.Controls.Helpers;
+using iNKORE.UI.WPF.Modern.Controls.Primitives;
 using Xunit;
 
 namespace iNKORE.UI.WPF.Modern.ControlSmokeTests;
@@ -452,11 +453,20 @@ public sealed class ThemeAndControlSmokeTests
             var initialCells = CountVisualDescendants<DataGridCell>(firstRow!);
             Assert.InRange(initialCells, 1, columnCount / 2);
 
+            var firstCell = Assert.IsAssignableFrom<DataGridCell>(FindVisualDescendant<DataGridCell>(firstRow!));
+            var cellPresenter = Assert.IsAssignableFrom<DataGridCellPresenter>(FindVisualDescendant<DataGridCellPresenter>(firstCell));
+            Assert.False(cellPresenter.IsCurrencyVisualVisible, "An unselected cell should not draw the selection currency visual.");
+
             grid.SelectedItem = items[0];
             grid.CurrentCell = new DataGridCellInfo(items[0], grid.Columns[0]);
             grid.UpdateLayout();
             Assert.True(firstRow!.IsSelected, "Selecting a row must update its selection state.");
+            Assert.True(cellPresenter.IsCurrencyVisualVisible, "The selected cell should expose its selection visual.");
             Assert.Equal(initialCells, CountVisualDescendants<DataGridCell>(firstRow));
+
+            Keyboard.Focus(firstCell);
+            PumpDispatcher(grid.Dispatcher, 50);
+            Assert.Equal(firstCell.IsKeyboardFocusWithin, cellPresenter.IsFocusVisualVisible);
 
             grid.ScrollIntoView(items[0], grid.Columns[columnCount - 1]);
             PumpDispatcher(grid.Dispatcher, 100);
