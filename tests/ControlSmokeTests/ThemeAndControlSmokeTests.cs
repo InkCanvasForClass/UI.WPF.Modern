@@ -187,7 +187,12 @@ public sealed class ThemeAndControlSmokeTests
             var realized = CountGeneratedContainers<ListViewItem>(listView);
             Assert.InRange(realized, 1, items.Length / 4);
             Assert.True(ContainsText(listView, "LIST HEADER MARKER"), "ListView header content must remain visible.");
-            Assert.True(ContainsText(listView, "LIST FOOTER MARKER"), "ListView footer content must remain visible.");
+
+            var scrollViewer = FindVisualDescendant<ScrollViewer>(listView);
+            Assert.NotNull(scrollViewer);
+            scrollViewer!.ScrollToEnd();
+            PumpDispatcher(listView.Dispatcher, 100);
+            Assert.True(ContainsText(listView, "LIST FOOTER MARKER"), "ListView footer content must remain visible at the end of the list.");
             Assert.True(ScrollViewer.GetCanContentScroll(listView), "ListView must retain logical scrolling for virtualization.");
         }
         finally
@@ -471,6 +476,32 @@ public sealed class ThemeAndControlSmokeTests
         }
 
         return count;
+    }
+
+    private static TElement? FindVisualDescendant<TElement>(DependencyObject root)
+        where TElement : DependencyObject
+    {
+        if (root is not Visual && root is not System.Windows.Media.Media3D.Visual3D)
+        {
+            return null;
+        }
+
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is TElement match)
+            {
+                return match;
+            }
+
+            var descendant = FindVisualDescendant<TElement>(child);
+            if (descendant is not null)
+            {
+                return descendant;
+            }
+        }
+
+        return null;
     }
 
     private static bool ContainsText(DependencyObject root, string expected)
