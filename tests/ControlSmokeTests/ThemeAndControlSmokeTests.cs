@@ -197,6 +197,7 @@ public sealed class ThemeAndControlSmokeTests
 
         var listView = new WpfListView
         {
+            ItemsSource = items,
             SelectionMode = SelectionMode.Single
         };
         VirtualizingPanel.SetIsVirtualizing(listView, true);
@@ -467,7 +468,6 @@ public sealed class ThemeAndControlSmokeTests
     {
         var listView = new WpfListView
         {
-            ItemsSource = items,
             SelectionMode = SelectionMode.Single
         };
         VirtualizingPanel.SetIsVirtualizing(listView, true);
