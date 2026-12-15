@@ -97,9 +97,24 @@ These are merged from `iNKORE.UI.WPF.Modern.Controls/Themes/Generic.xaml`:
 1. Loads `XamlControlsResources` and checks the implicit styles for the built-in WPF control types.
 2. Discovers public, non-abstract `FrameworkElement` types with public parameterless constructors in both UI assemblies.
 3. Constructs each discovered type and exercises `ApplyTemplate`, measure, arrange and layout on an STA thread.
-4. Includes a nested-scroll regression test that verifies wheel input bubbles at a scroll boundary and does not leave the animation state stuck.
+4. Exercises a ListView with 4,000 rows, header and footer; counts realized containers and checks the footer at the end of the scroll extent.
+5. Exercises grouped ListView virtualization with `IsVirtualizingWhenGrouping=true` and logical scrolling.
+6. Checks the basic ListViewItem visual-tree budget, verifies the multiple-selection affordance is collapsed for single selection and enabled for multiple selection, and toggles PressHelper attachment.
+7. Verifies the per-control scroll-animation switch, immediate non-animated scrolling, rapid wheel-input convergence, completion state, and nested-scroll boundary bubbling.
+8. Exercises DataGrid row and column virtualization with 4,000 rows and 32 columns, then checks selection state does not inflate the realized cell tree.
 
-This is the automatic smoke-test baseline, not a replacement for scenario tests. Types requiring constructor parameters, a live Window/Popup/Media/Office host, or special data sources are recorded as not covered by reflection discovery and need focused tests. The manual performance harness remains separate and is not counted as a CI test.
+Coverage mapped to the optimization plan:
+
+| Area | Regression coverage |
+| --- | --- |
+| P0 — ListView virtualization | Container realization limit, Header/Footer rendering, grouped virtualization, logical scrolling |
+| P1 — item-template cost | Simple-row visual-tree budget, multi-select visual state, PressHelper enable/disable lifecycle |
+| P2 — scrolling | Control-level animation disable, rapid wheel retargeting, animation completion, boundary bubbling |
+| P3 — DataGrid | Realized row/cell limits, row selection state, no extra cell-tree creation on selection |
+
+The test currently checks the control-level scroll animation option. A dedicated library-wide default switch does not exist in the current API, so no global-option assertion is claimed.
+
+This is the automatic smoke/regression baseline, not a replacement for scenario tests. Types requiring constructor parameters, a live Window/Popup/Media/Office host, or special data sources still need focused tests. The manual performance harness remains separate and is not counted as a CI test.
 
 ## Conditional-branch review
 
