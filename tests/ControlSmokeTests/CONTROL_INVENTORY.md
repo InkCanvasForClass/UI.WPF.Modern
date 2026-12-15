@@ -101,7 +101,7 @@ These are merged from `iNKORE.UI.WPF.Modern.Controls/Themes/Generic.xaml`:
 5. Exercises grouped ListView virtualization with `IsVirtualizingWhenGrouping=true` and logical scrolling.
 6. Checks the basic ListViewItem visual-tree budget, verifies the multiple-selection affordance is collapsed for single selection and enabled for multiple selection, and toggles PressHelper attachment.
 7. Verifies the per-control scroll-animation switch, immediate non-animated scrolling, rapid wheel-input convergence, completion state, and nested-scroll boundary bubbling.
-8. Exercises DataGrid row and column virtualization with 4,000 rows and 32 columns, then checks selection state does not inflate the realized cell tree.
+8. Exercises DataGrid row and column virtualization with 4,000 rows and 32 columns, then checks selected/focused visual state does not inflate the realized cell tree.
 
 Coverage mapped to the optimization plan:
 
