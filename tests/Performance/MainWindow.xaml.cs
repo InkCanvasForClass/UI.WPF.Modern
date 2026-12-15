@@ -46,8 +46,9 @@ public partial class MainWindow : Window
 
             var report = new StringBuilder();
             report.AppendLine($"Items: {count:N0}");
-            report.AppendLine($"WPF baseline: {baselineWatch.Elapsed.TotalMilliseconds:N1} ms; realized containers: {baselineContainers:N0}; process memory: {GC.GetTotalMemory(false) / 1024d / 1024d:N1} MiB");
-            report.AppendLine($"Modern style: {modernWatch.Elapsed.TotalMilliseconds:N1} ms; realized containers: {modernContainers:N0}; process memory: {GC.GetTotalMemory(false) / 1024d / 1024d:N1} MiB");
+            report.AppendLine($"WPF baseline: {baselineWatch.Elapsed.TotalMilliseconds:N1} ms; realized containers: {baselineContainers:N0}");
+            report.AppendLine($"Modern style: {modernWatch.Elapsed.TotalMilliseconds:N1} ms; realized containers: {modernContainers:N0}");
+            report.AppendLine($"Managed heap after both lists are populated: {GC.GetTotalMemory(false) / 1024d / 1024d:N1} MiB");
             report.AppendLine("Note: timings include ObservableCollection population and the first dispatcher layout pass; run several times and compare medians.");
             ResultsText.Text = report.ToString();
             StatusText.Text = "Completed";
