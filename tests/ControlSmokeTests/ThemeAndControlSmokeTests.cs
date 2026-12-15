@@ -35,6 +35,7 @@ public sealed class ThemeAndControlSmokeTests
             RunScenario("Scroll animation and rapid wheel input", VerifyScrollAnimationCanBeDisabledAndRapidWheelInputConverges, failures);
             RunScenario("Duplicate ChangeView destination", VerifyDuplicateChangeViewDoesNotRestartAnimation, failures);
             RunScenario("DataGrid row/column virtualization", VerifyDataGridRowAndColumnVirtualization, failures);
+            RunScenario("ListView runtime elapsed time and memory", VerifyListViewRuntimePerformanceDiagnostics, failures);
 
             Assert.True(failures.Count == 0,
                 "One or more control regression scenarios failed:" + Environment.NewLine + string.Join(Environment.NewLine, failures));
@@ -444,6 +445,118 @@ public sealed class ThemeAndControlSmokeTests
             PumpDispatcher(Application.Current.Dispatcher, 50);
         }
     }
+
+    private static void VerifyListViewRuntimePerformanceDiagnostics()
+    {
+        const int itemCount = 5000;
+        var items = Enumerable.Range(0, itemCount)
+            .Select(index => $"Runtime performance row {index:D5}")
+            .ToArray();
+
+        RuntimeListViewMeasurement baseline = MeasureRuntimeListView(items, useModernStyle: false);
+        RuntimeListViewMeasurement modern = MeasureRuntimeListView(items, useModernStyle: true);
+
+        WriteRuntimeMeasurement("WPF baseline", baseline);
+        WriteRuntimeMeasurement("Modern implicit style", modern);
+
+        Assert.InRange(baseline.RealizedContainers, 1, itemCount / 4);
+        Assert.InRange(modern.RealizedContainers, 1, itemCount / 4);
+    }
+
+    private static RuntimeListViewMeasurement MeasureRuntimeListView(string[] items, bool useModernStyle)
+    {
+        var listView = new WpfListView
+        {
+            ItemsSource = items,
+            SelectionMode = SelectionMode.Single
+        };
+        VirtualizingPanel.SetIsVirtualizing(listView, true);
+        VirtualizingPanel.SetVirtualizationMode(listView, VirtualizationMode.Recycling);
+        ScrollViewer.SetCanContentScroll(listView, true);
+
+        if (!useModernStyle)
+        {
+            // A local empty style bypasses the Modern implicit style and uses WPF's theme style.
+            listView.Style = new Style(typeof(WpfListView));
+        }
+
+        var window = new Window
+        {
+            Width = 680,
+            Height = 440,
+            Content = listView,
+            ShowInTaskbar = false,
+            WindowStyle = WindowStyle.ToolWindow,
+            ShowActivated = false
+        };
+
+        try
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
+            using var process = Process.GetCurrentProcess();
+            process.Refresh();
+            long managedBefore = GC.GetTotalMemory(forceFullCollection: true);
+            long workingSetBefore = process.WorkingSet64;
+            long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+
+            var watch = Stopwatch.StartNew();
+            window.Show();
+            WaitForInitialLayout(listView);
+            watch.Stop();
+
+            long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+            int realizedContainers = CountVisualDescendants<WpfListViewItem>(listView);
+            long managedAfter = GC.GetTotalMemory(forceFullCollection: true);
+            process.Refresh();
+            long workingSetAfter = process.WorkingSet64;
+
+            return new RuntimeListViewMeasurement(
+                watch.Elapsed.TotalMilliseconds,
+                allocatedBytes,
+                managedAfter - managedBefore,
+                workingSetAfter - workingSetBefore,
+                realizedContainers);
+        }
+        finally
+        {
+            if (window.IsVisible)
+            {
+                window.Close();
+                PumpDispatcher(Application.Current.Dispatcher, 50);
+            }
+        }
+    }
+
+    private static void WaitForInitialLayout(FrameworkElement element)
+    {
+        var frame = new DispatcherFrame();
+        element.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            element.UpdateLayout();
+            element.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => frame.Continue = false));
+        }));
+        Dispatcher.PushFrame(frame);
+    }
+
+    private static void WriteRuntimeMeasurement(string name, RuntimeListViewMeasurement measurement)
+    {
+        Console.WriteLine(
+            $"[ListViewRuntimePerf] {name}: layout={measurement.ElapsedMilliseconds:F2} ms; "
+            + $"UI-thread allocated={measurement.AllocatedBytes / 1024d:F1} KiB; "
+            + $"retained managed delta={measurement.ManagedDeltaBytes / (1024d * 1024d):F2} MiB; "
+            + $"working-set delta={measurement.WorkingSetDeltaBytes / (1024d * 1024d):F2} MiB; "
+            + $"realized containers={measurement.RealizedContainers}.");
+    }
+
+    private sealed record RuntimeListViewMeasurement(
+        double ElapsedMilliseconds,
+        long AllocatedBytes,
+        long ManagedDeltaBytes,
+        long WorkingSetDeltaBytes,
+        int RealizedContainers);
 
     private static void VerifyDuplicateChangeViewDoesNotRestartAnimation()
     {
