@@ -22,11 +22,13 @@
             Condition="'$(GenerateVersionAttributes)' == 'true'">
         <PropertyGroup>
             <_VersionAttributesFile>$(IntermediateOutputPath)$(AssemblyName).VersionInfo.g.cs</_VersionAttributesFile>
+            <_VersionInformationalVersion Condition="'$(CIAssemblyInformationalVersion)' != ''">$(CIAssemblyInformationalVersion)</_VersionInformationalVersion>
+            <_VersionInformationalVersion Condition="'$(CIAssemblyInformationalVersion)' == ''">$(Version)</_VersionInformationalVersion>
         </PropertyGroup>
         <ItemGroup>
             <_VersionAttributesLine Include="[assembly: System.Reflection.AssemblyVersion(&quot;$(AssemblyVersion)&quot;)]" />
             <_VersionAttributesLine Include="[assembly: System.Reflection.AssemblyFileVersion(&quot;$(AssemblyVersion)&quot;)]" />
-            <_VersionAttributesLine Include="[assembly: System.Reflection.AssemblyInformationalVersion(&quot;$(Version)&quot;)]" />
+            <_VersionAttributesLine Include="[assembly: System.Reflection.AssemblyInformationalVersion(&quot;$(_VersionInformationalVersion)&quot;)]" />
         </ItemGroup>
         <!-- WriteOnlyWhenDifferent keeps the timestamp, so an unchanged version doesn't force a recompile. -->
         <WriteLinesToFile File="$(_VersionAttributesFile)" Lines="@(_VersionAttributesLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
