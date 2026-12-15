@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 using System.Reflection;
 using System.Resources;
 using System.Windows;
@@ -201,11 +202,44 @@ namespace iNKORE.UI.WPF.Modern.Common
                     _resourceManager = CreateResourceManager();
                 }
 
-                return _resourceManager.GetString(resourceName);
+                // Resource.Embedder stores Chinese resource sets under their script cultures (zh-Hans / zh-Hant).
+                // .NET Framework's zh-TW parent chain reaches zh-Hant, while modern .NET uses zh as the parent.
+                // Probe the embedded script culture explicitly before ResourceManager falls back to English.
+                var scriptCulture = GetChineseScriptCulture(CultureInfo.CurrentUICulture);
+                if (scriptCulture != null)
+                {
+                    var localizedValue = _resourceManager.GetString(resourceName, scriptCulture);
+                    if (!string.IsNullOrEmpty(localizedValue))
+                    {
+                        return localizedValue;
+                    }
+                }
+
+                return _resourceManager.GetString(resourceName)
+                    ?? Strings.ResourceManager.GetString(resourceName)
+                    ?? resourceName;
             }
             catch
             {
                 return Strings.ResourceManager.GetString(resourceName) ?? resourceName;
+            }
+        }
+
+        private static CultureInfo GetChineseScriptCulture(CultureInfo culture)
+        {
+            switch (culture.Name)
+            {
+                case "zh-TW":
+                case "zh-HK":
+                case "zh-MO":
+                    return CultureInfo.GetCultureInfo("zh-Hant");
+
+                case "zh-CN":
+                case "zh-SG":
+                    return CultureInfo.GetCultureInfo("zh-Hans");
+
+                default:
+                    return null;
             }
         }
 
