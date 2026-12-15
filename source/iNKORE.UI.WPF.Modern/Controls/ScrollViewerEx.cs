@@ -165,86 +165,74 @@ namespace iNKORE.UI.WPF.Modern.Controls
         /// <inheritdoc/>
         protected override void OnMouseWheel(MouseWheelEventArgs e)
         {
-            Orientation Direction = GetDirection();
-            ScrollViewerBehavior.SetIsAnimating(this, true);
-            
+            Orientation direction = GetDirection();
 
-            if (Direction == Orientation.Vertical)
+            if (direction == Orientation.Vertical)
             {
-                if (this.ScrollableHeight > 0)
+                double wheelChange = RewriteWheelChange && ActualHeight > 0
+                    ? e.Delta * (ViewportHeight / 1.5) * WheelSensitivity / ActualHeight
+                    : e.Delta * WheelSensitivity;
+
+                if (wheelChange == 0 || double.IsNaN(wheelChange) || double.IsInfinity(wheelChange))
                 {
-                    e.Handled = true;
+                    return;
                 }
 
-                double WheelChange = RewriteWheelChange ? e.Delta * (ViewportHeight / 1.5) * WheelSensitivity / ActualHeight : e.Delta * WheelSensitivity;
-                double newOffset = LastVerticalLocation - WheelChange;
+                double newOffset = LastVerticalLocation - wheelChange;
+                newOffset = Math.Max(0, Math.Min(ScrollableHeight, newOffset));
 
-                if (newOffset < 0)
-                {
-                    newOffset = 0;
-                }
-
-                if (newOffset > ScrollableHeight)
-                {
-                    newOffset = ScrollableHeight;
-                }
-
+                // Let the event bubble when this viewer cannot consume any more scroll input.
                 if (newOffset == LastVerticalLocation)
                 {
                     return;
                 }
 
+                e.Handled = true;
                 ScrollToVerticalOffset(LastVerticalLocation);
 
                 if (IsScrollAnimationEnabled)
                 {
-                    double scale = Math.Abs((LastVerticalLocation - newOffset) / WheelChange);
-
-                    AnimateScroll(newOffset, Direction, scale);
+                    double scale = Math.Abs((LastVerticalLocation - newOffset) / wheelChange);
+                    AnimateScroll(newOffset, direction, scale);
                 }
                 else
                 {
-                    Scroll(newOffset, Direction);
+                    Scroll(newOffset, direction);
                 }
 
                 LastVerticalLocation = newOffset;
             }
             else
             {
-                if (this.ScrollableWidth > 0)
+                double wheelChange = RewriteWheelChange && ActualWidth > 0
+                    ? e.Delta * (ViewportWidth / 1.5) * WheelSensitivity / ActualWidth
+                    : e.Delta * WheelSensitivity;
+
+                if (wheelChange == 0 || double.IsNaN(wheelChange) || double.IsInfinity(wheelChange))
                 {
-                    e.Handled = true;
+                    return;
                 }
 
-                double WheelChange = RewriteWheelChange ? e.Delta * (ViewportWidth / 1.5) * WheelSensitivity / ActualWidth : e.Delta * WheelSensitivity;
-                double newOffset = LastHorizontalLocation - WheelChange;
+                double newOffset = LastHorizontalLocation - wheelChange;
+                newOffset = Math.Max(0, Math.Min(ScrollableWidth, newOffset));
 
-                if (newOffset < 0)
-                {
-                    newOffset = 0;
-                }
-
-                if (newOffset > ScrollableWidth)
-                {
-                    newOffset = ScrollableWidth;
-                }
-
+                // Let the event bubble when this viewer cannot consume any more scroll input.
                 if (newOffset == LastHorizontalLocation)
                 {
                     return;
                 }
 
+                e.Handled = true;
                 ScrollToHorizontalOffset(LastHorizontalLocation);
 
                 if (IsScrollAnimationEnabled)
                 {
-                    double scale = Math.Abs((LastHorizontalLocation - newOffset) / WheelChange);
-
-                    AnimateScroll(newOffset, Direction, scale);
+                    double scale = Math.Abs((LastHorizontalLocation - newOffset) / wheelChange);
+                    AnimateScroll(newOffset, direction, scale);
                 }
                 else
                 {
-                    Scroll(newOffset, Direction);
+                    Scroll(newOffset, direction);
                 }
 
                 LastHorizontalLocation = newOffset;
