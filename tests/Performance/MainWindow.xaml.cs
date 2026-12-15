@@ -98,11 +98,11 @@ public partial class MainWindow : Window
 
     private static Task WaitForLayoutAsync(FrameworkElement element)
     {
-        var completion = new TaskCompletionSource();
+        var completion = new TaskCompletionSource<bool>();
         element.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
             element.UpdateLayout();
-            element.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => completion.SetResult()));
+            element.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => completion.SetResult(true)));
         }));
         return completion.Task;
     }
