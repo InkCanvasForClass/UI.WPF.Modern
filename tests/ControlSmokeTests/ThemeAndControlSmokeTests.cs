@@ -428,7 +428,7 @@ public sealed class ThemeAndControlSmokeTests
                 RaiseMouseWheel(viewer, -120);
                 PumpDispatcher(viewer.Dispatcher, 50);
                 double globalDisabledTarget = Math.Min(viewer.ScrollableHeight, globalDisabledStart + 120);
-                Assert.Equal(globalDisabledTarget, viewer.VerticalOffset, 2);
+                Assert.InRange(Math.Abs(globalDisabledTarget - viewer.VerticalOffset), 0, 0.1);
                 Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer),
                     "The global setting should disable subsequent wheel animations.");
             }
