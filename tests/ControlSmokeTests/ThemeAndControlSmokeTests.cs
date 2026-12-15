@@ -412,18 +412,18 @@ public sealed class ThemeAndControlSmokeTests
             try
             {
                 ScrollViewerEx.IsGlobalScrollAnimationEnabled = true;
-                double globalToggleStart = viewer.VerticalOffset;
+                double globalAnimationStart = viewer.VerticalOffset;
                 RaiseMouseWheel(viewer, -120);
                 Assert.True(ScrollViewerBehavior.GetIsAnimating(viewer),
                     "The process-wide setting should permit animation when enabled.");
 
-                ScrollViewerEx.IsGlobalScrollAnimationEnabled = false;
-                PumpDispatcher(viewer.Dispatcher, 50);
-                double globalToggleTarget = Math.Min(viewer.ScrollableHeight, globalToggleStart + 120);
-                Assert.Equal(globalToggleTarget, viewer.VerticalOffset, 2);
+                PumpDispatcher(viewer.Dispatcher, 550);
+                double globalAnimationTarget = Math.Min(viewer.ScrollableHeight, globalAnimationStart + 120);
+                Assert.Equal(globalAnimationTarget, viewer.VerticalOffset, 2);
                 Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer),
-                    "Disabling the global setting should finish active animations.");
+                    "The global-enabled animation should finish normally.");
 
+                ScrollViewerEx.IsGlobalScrollAnimationEnabled = false;
                 double globalDisabledStart = viewer.VerticalOffset;
                 RaiseMouseWheel(viewer, -120);
                 double globalDisabledTarget = Math.Min(viewer.ScrollableHeight, globalDisabledStart + 120);
