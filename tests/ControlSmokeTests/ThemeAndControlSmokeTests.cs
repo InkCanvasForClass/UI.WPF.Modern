@@ -13,6 +13,8 @@ using iNKORE.UI.WPF.Modern.Controls.Helpers;
 using iNKORE.UI.WPF.Modern.Controls.Primitives;
 using Xunit;
 using WpfListViewItem = System.Windows.Controls.ListViewItem;
+using WpfListView = System.Windows.Controls.ListView;
+using WpfProgressBar = System.Windows.Controls.ProgressBar;
 
 namespace iNKORE.UI.WPF.Modern.ControlSmokeTests;
 
@@ -71,11 +73,11 @@ public sealed class ThemeAndControlSmokeTests
             typeof(GroupItem),
             typeof(Label),
             typeof(ListBox),
-            typeof(ListView),
+            typeof(WpfListView),
             typeof(Menu),
             typeof(MenuItem),
             typeof(PasswordBox),
-            typeof(ProgressBar),
+            typeof(WpfProgressBar),
             typeof(RadioButton),
             typeof(RepeatButton),
             typeof(ResizeGrip),
@@ -188,7 +190,7 @@ public sealed class ThemeAndControlSmokeTests
             .Select(index => new VirtualizedRow(index, $"Group {index % 20:D2}"))
             .ToArray();
 
-        var listView = new ListView
+        var listView = new WpfListView
         {
             ItemsSource = items,
             SelectionMode = SelectionMode.Single
@@ -241,7 +243,7 @@ public sealed class ThemeAndControlSmokeTests
             Width = 180
         });
 
-        var listView = new ListView
+        var listView = new WpfListView
         {
             ItemsSource = items,
             SelectionMode = SelectionMode.Single,
@@ -281,7 +283,7 @@ public sealed class ThemeAndControlSmokeTests
         var view = new ListCollectionView(items);
         view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(VirtualizedRow.Group)));
 
-        var listView = new ListView
+        var listView = new WpfListView
         {
             ItemsSource = view,
             SelectionMode = SelectionMode.Single
@@ -310,7 +312,7 @@ public sealed class ThemeAndControlSmokeTests
 
     private static void VerifyListViewTemplateBudgetAndMultiSelectState()
     {
-        var single = new ListView
+        var single = new WpfListView
         {
             ItemsSource = new[] { "One simple row" },
             SelectionMode = SelectionMode.Single
@@ -342,7 +344,7 @@ public sealed class ThemeAndControlSmokeTests
             PumpDispatcher(Application.Current.Dispatcher, 50);
         }
 
-        var multiple = new ListView
+        var multiple = new WpfListView
         {
             ItemsSource = new[] { "One simple row" },
             SelectionMode = SelectionMode.Multiple
