@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
+using System.Resources;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -43,6 +44,30 @@ namespace PackageConsumer
             {
                 Expect(control.IsLoaded && VisualTreeHelper.GetChildrenCount(control) > 0 && control.ActualWidth > 0 && control.ActualHeight > 0,
                     $"{control.GetType().Name} is templated and rendered");
+            }
+
+            // Diagnostic resource probing for framework-specific ResourceManager culture fallback.
+            var controlsAssembly = typeof(NavigationView).Assembly;
+            foreach (var resourceName in controlsAssembly.GetManifestResourceNames()
+                .Where(name => name.Contains("NavigationView.Strings.Resources", StringComparison.Ordinal)
+                    || name.Contains("InfoBar.Strings.Resources", StringComparison.Ordinal)))
+            {
+                App.Log("resource: " + resourceName);
+            }
+
+            foreach (var cultureName in new[] { "zh-TW", "zh-Hant", "zh" })
+            {
+                var culture = CultureInfo.GetCultureInfo(cultureName);
+                foreach (var pair in new[]
+                {
+                    (BaseName: "iNKORE.UI.WPF.Modern.Controls.Windows.NavigationView.Strings.Resources", Key: "SettingsButtonName"),
+                    (BaseName: "iNKORE.UI.WPF.Modern.Controls.Windows.InfoBar.Strings.Resources", Key: "InfoBarCloseButtonTooltip")
+                })
+                {
+                    var manager = new ResourceManager(pair.BaseName, controlsAssembly);
+                    var exactSet = manager.GetResourceSet(culture, createIfNotExists: true, tryParents: false);
+                    App.Log($"resource probe: {pair.Key}, {culture.Name}, exact={(exactSet?.GetString(pair.Key) ?? "<null>")}, lookup={(manager.GetString(pair.Key, culture) ?? "<null>")}");
+                }
             }
 
             // Strings from the Controls translations, embedded in its DLL: 設定 is "Settings", 關閉 is "Close".
