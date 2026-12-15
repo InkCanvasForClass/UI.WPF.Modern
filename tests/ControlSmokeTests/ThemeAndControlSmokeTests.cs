@@ -172,8 +172,7 @@ public sealed class ThemeAndControlSmokeTests
         var listView = new ListView
         {
             ItemsSource = items,
-            SelectionMode = SelectionMode.Single,
-            ScrollViewer = { }
+            SelectionMode = SelectionMode.Single
         };
         VirtualizingPanel.SetIsVirtualizing(listView, true);
         VirtualizingPanel.SetVirtualizationMode(listView, VirtualizationMode.Recycling);
