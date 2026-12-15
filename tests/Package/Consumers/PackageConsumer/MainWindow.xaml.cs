@@ -48,11 +48,22 @@ namespace PackageConsumer
 
             // Diagnostic resource probing for framework-specific ResourceManager culture fallback.
             var controlsAssembly = typeof(NavigationView).Assembly;
-            foreach (var resourceName in controlsAssembly.GetManifestResourceNames()
-                .Where(name => name.IndexOf("NavigationView.Strings.Resources", StringComparison.Ordinal) >= 0
-                    || name.IndexOf("InfoBar.Strings.Resources", StringComparison.Ordinal) >= 0))
+            foreach (var resourceName in controlsAssembly.GetManifestResourceNames())
             {
-                App.Log("resource: " + resourceName);
+                App.Log("manifest: " + resourceName);
+            }
+
+            foreach (var cultureName in new[] { "zh-TW", "zh-Hant", "zh" })
+            {
+                try
+                {
+                    var satellite = controlsAssembly.GetSatelliteAssembly(CultureInfo.GetCultureInfo(cultureName));
+                    App.Log($"satellite: {cultureName} => {satellite.FullName}; resources={string.Join(",", satellite.GetManifestResourceNames())}");
+                }
+                catch (Exception exception)
+                {
+                    App.Log($"satellite: {cultureName} => {exception.GetType().Name}: {exception.Message}");
+                }
             }
 
             foreach (var cultureName in new[] { "zh-TW", "zh-Hant", "zh" })
