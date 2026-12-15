@@ -216,7 +216,7 @@ public partial class MainWindow : Window
         double wheelSettledMs = double.NaN;
         if (measureWheelResponse)
         {
-            ScrollViewer scrollViewer = FindVisualDescendant<ScrollViewer>(list);
+            ScrollViewer? scrollViewer = FindVisualDescendant<ScrollViewer>(list);
             if (scrollViewer != null && scrollViewer.ScrollableHeight > 0)
             {
                 ScrollLatencyResult latency = await MeasureWheelResponseAsync(scrollViewer);
