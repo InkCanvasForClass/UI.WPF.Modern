@@ -40,11 +40,16 @@ jobs:
         id: version
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -like 'v*') { $arg = "-p:Version=$($env:GITHUB_REF_NAME.Substring(1))" }
-          else { $arg = "-p:VersionSuffix=ci.$env:GITHUB_RUN_NUMBER" }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -like 'v*') {
+            $version = $env:GITHUB_REF_NAME.Substring(1)
+          }
+          else {
+            # Resolve the complete version once, then pass Version (not only VersionSuffix) to every project.
+            $version = msbuild source/iNKORE.UI.WPF.Modern.Controls/iNKORE.UI.WPF.Modern.Controls.csproj -getProperty:Version "-p:VersionSuffix=ci.$env:GITHUB_RUN_NUMBER"
+          }
+          $arg = "-p:Version=$version"
           "VERSION_ARG=$arg" >> $env:GITHUB_ENV
-          # The version the package should come out with; test-package checks it against this.
-          $version = msbuild source/iNKORE.UI.WPF.Modern.Controls/iNKORE.UI.WPF.Modern.Controls.csproj -getProperty:Version $arg
+          # The package and every assembly must carry the same version.
           "version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Build solution
