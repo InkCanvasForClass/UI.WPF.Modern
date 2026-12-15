@@ -335,11 +335,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
             return true;
         }
 
-        private void AnimateScroll(double ToValue, Orientation Direction, double Scale)
-        {
-            if (Direction == Orientation.Vertical)
-            {
-                BeginAnimation(ScrollViewerBehavior.VerticalOffsetProperty, null)        private void AnimateScroll(double targetOffset, Orientation direction, double scale)
+        private void AnimateScroll(double targetOffset, Orientation direction, double scale)
         {
             double durationScale = Math.Max(0.2, Math.Min(1, scale));
             var animation = new DoubleAnimation
@@ -350,13 +346,12 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
             if (direction == Orientation.Vertical)
             {
-                // Use the in-flight offset as the new start point. Replacing the clock
-                // retargets the existing motion without snapping to the previous target.
+                // Retarget from the current in-flight offset instead of snapping to the previous target.
                 animation.From = VerticalOffset;
                 animation.To = Math.Max(0, Math.Min(ScrollableHeight, targetOffset));
                 _verticalScrollAnimation = animation;
                 _isVerticalAnimationActive = true;
-                animation.Completed += OnVerticalScrollAnimationCompleted;
+                animation.Completed += (_, __) => CompleteVerticalScrollAnimation(animation);
                 UpdateAnimationState();
                 BeginAnimation(ScrollViewerBehavior.VerticalOffsetProperty, animation);
             }
@@ -366,15 +361,15 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 animation.To = Math.Max(0, Math.Min(ScrollableWidth, targetOffset));
                 _horizontalScrollAnimation = animation;
                 _isHorizontalAnimationActive = true;
-                animation.Completed += OnHorizontalScrollAnimationCompleted;
+                animation.Completed += (_, __) => CompleteHorizontalScrollAnimation(animation);
                 UpdateAnimationState();
                 BeginAnimation(ScrollViewerBehavior.HorizontalOffsetProperty, animation);
             }
         }
 
-        private void OnVerticalScrollAnimationCompleted(object sender, EventArgs e)
+        private void CompleteVerticalScrollAnimation(DoubleAnimation animation)
         {
-            if (!ReferenceEquals(sender, _verticalScrollAnimation))
+            if (!ReferenceEquals(animation, _verticalScrollAnimation))
             {
                 return;
             }
@@ -388,9 +383,9 @@ namespace iNKORE.UI.WPF.Modern.Controls
             UpdateAnimationState();
         }
 
-        private void OnHorizontalScrollAnimationCompleted(object sender, EventArgs e)
+        private void CompleteHorizontalScrollAnimation(DoubleAnimation animation)
         {
-            if (!ReferenceEquals(sender, _horizontalScrollAnimation))
+            if (!ReferenceEquals(animation, _horizontalScrollAnimation))
             {
                 return;
             }
