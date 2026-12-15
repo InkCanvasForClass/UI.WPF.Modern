@@ -49,8 +49,8 @@ namespace PackageConsumer
             // Diagnostic resource probing for framework-specific ResourceManager culture fallback.
             var controlsAssembly = typeof(NavigationView).Assembly;
             foreach (var resourceName in controlsAssembly.GetManifestResourceNames()
-                .Where(name => name.Contains("NavigationView.Strings.Resources", StringComparison.Ordinal)
-                    || name.Contains("InfoBar.Strings.Resources", StringComparison.Ordinal)))
+                .Where(name => name.IndexOf("NavigationView.Strings.Resources", StringComparison.Ordinal) >= 0
+                    || name.IndexOf("InfoBar.Strings.Resources", StringComparison.Ordinal) >= 0))
             {
                 App.Log("resource: " + resourceName);
             }
