@@ -49,6 +49,8 @@ jobs:
           }
           $arg = "-p:Version=$version"
           "VERSION_ARG=$arg" >> $env:GITHUB_ENV
+          # WPF markup compilation builds temporary projects; expose the informational version through their environment too.
+          "CIAssemblyInformationalVersion=$version" >> $env:GITHUB_ENV
           # The package and every assembly must carry the same version.
           "version=$version" >> $env:GITHUB_OUTPUT
 
@@ -58,6 +60,16 @@ jobs:
           msbuild iNKORE.UI.WPF.Modern.sln -restore
           -p:Configuration=Release "-p:Platform=Any CPU" -p:ContinuousIntegrationBuild=true $env:VERSION_ARG
           -p:CIAssemblyInformationalVersion=${{ steps.version.outputs.version }}
+
+      - name: Inspect generated assembly version attributes
+        shell: pwsh
+        run: |
+          Get-ChildItem source -Recurse -Filter *.VersionInfo.g.cs |
+            Where-Object { $_.FullName -match '[\\/]net6\.0-windows10\.0\.18362\.0[\\/]' } |
+            ForEach-Object {
+              Write-Host "=== $($_.FullName) ==="
+              Get-Content $_.FullName
+            }
 
       - name: Build ListView performance harness
         shell: pwsh
