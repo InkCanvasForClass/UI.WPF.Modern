@@ -426,6 +426,7 @@ public sealed class ThemeAndControlSmokeTests
                 ScrollViewerEx.IsGlobalScrollAnimationEnabled = false;
                 double globalDisabledStart = viewer.VerticalOffset;
                 RaiseMouseWheel(viewer, -120);
+                PumpDispatcher(viewer.Dispatcher, 50);
                 double globalDisabledTarget = Math.Min(viewer.ScrollableHeight, globalDisabledStart + 120);
                 Assert.Equal(globalDisabledTarget, viewer.VerticalOffset, 2);
                 Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer),
