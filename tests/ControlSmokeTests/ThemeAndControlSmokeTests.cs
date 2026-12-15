@@ -418,6 +418,7 @@ public sealed class ThemeAndControlSmokeTests
                     "The process-wide setting should permit animation when enabled.");
 
                 ScrollViewerEx.IsGlobalScrollAnimationEnabled = false;
+                PumpDispatcher(viewer.Dispatcher, 50);
                 double globalToggleTarget = Math.Min(viewer.ScrollableHeight, globalToggleStart + 120);
                 Assert.Equal(globalToggleTarget, viewer.VerticalOffset, 2);
                 Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer),
