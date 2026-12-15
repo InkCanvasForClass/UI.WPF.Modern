@@ -116,8 +116,12 @@ The test currently checks the control-level scroll animation option. A dedicated
 
 This is the automatic smoke/regression baseline, not a replacement for scenario tests. Types requiring constructor parameters, a live Window/Popup/Media/Office host, or special data sources still need focused tests. The manual performance harness remains separate and is not counted as a CI test.
 
-## Conditional-branch review
+## Conditional-branch and loop review
 
-The first code review pass focused on high-frequency and stateful paths: `ScrollViewerEx`, `ScrollInfoAdapter`, `ItemsRepeater` layout/recycling, `ViewManager`, `DataGridHelper`, and `NavigationView`.
+The review focused on high-frequency and stateful paths: `ScrollViewerEx`, `ScrollInfoAdapter`, `ItemsRepeater` layout/recycling, `ViewManager`, `DataGridHelper`, and `NavigationView`.
 
-The scroll-wheel boundary defect and its regression test are documented in the PR description. The remaining branches in ItemsRepeater and NavigationView primarily guard reentrancy, virtualization ownership, template lifecycle, optional template parts, and navigation state transitions; these are state-machine guards and should not be mechanically collapsed. The legacy `ScrollInfoAdapter` smooth-scroll path is currently not wired into `ScrollViewerEx.OnLoaded` (its hookup block is commented out), so its repeated `ScrollOwner.CanContentScroll` checks are not on the active ListView scroll path.
+- The performance harness and regression helper no longer iterate through every item index to count realized containers. They traverse the visual tree, whose size is bounded by realized UI elements under virtualization, instead of making the diagnostic O(total items).
+- `ScrollViewerEx.ChangeView` now skips a new animation when the requested destination already matches the active animation target (and still honors an explicit `disableAnimation` request). The wheel animation reuses one frozen `CubicEase` rather than allocating a new Freezable for every retarget.
+- The high-frequency `ScrollViewerEx` paths were checked for conditions inside per-item loops; no such item-scanning loop remains in the measured scroll path. Guards for invalid offsets, axis selection, animation ownership/completion, scroll boundaries, and dispatcher/template lifecycle remain intentional.
+- The remaining branches in ItemsRepeater and NavigationView primarily guard reentrancy, virtualization ownership, template lifecycle, optional template parts, and navigation state transitions; these are state-machine guards and should not be mechanically collapsed.
+- The legacy `ScrollInfoAdapter` smooth-scroll path is currently not wired into `ScrollViewerEx.OnLoaded` (its hookup block is commented out), so its repeated `ScrollOwner.CanContentScroll` checks are not on the active ListView scroll path.
