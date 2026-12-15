@@ -1,6 +1,7 @@
 ﻿using iNKORE.UI.WPF.Modern.Controls.Helpers;
 using iNKORE.UI.WPF.Modern.Controls.Primitives;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,15 +19,90 @@ namespace iNKORE.UI.WPF.Modern.Controls
         private bool _isHorizontalAnimationActive;
         private DoubleAnimation _verticalScrollAnimation;
         private DoubleAnimation _horizontalScrollAnimation;
+        private static readonly object s_instancesLock = new object();
+        private static readonly List<WeakReference<ScrollViewerEx>> s_instances = new List<WeakReference<ScrollViewerEx>>();
+        private static volatile bool s_isGlobalScrollAnimationEnabled = true;
 
         public ScrollViewerEx()
         {
+            RegisterInstance(this);
             Loaded += OnLoaded;
             var valueSource = DependencyPropertyHelper.GetValueSource(this, AutoPanningMode.IsEnabledProperty).BaseValueSource;
             if (valueSource == BaseValueSource.Default)
             {
                 AutoPanningMode.SetIsEnabled(this, true);
             }
+        }
+
+        /// <summary>
+        /// Gets or sets the process-wide switch that enables or disables smooth scrolling for all ScrollViewerEx instances.
+        /// A local IsScrollAnimationEnabled value can additionally disable animation for an individual viewer.
+        /// </summary>
+        public static bool IsGlobalScrollAnimationEnabled
+        {
+            get => s_isGlobalScrollAnimationEnabled;
+            set
+            {
+                if (s_isGlobalScrollAnimationEnabled == value)
+                {
+                    return;
+                }
+
+                s_isGlobalScrollAnimationEnabled = value;
+                if (value)
+                {
+                    return;
+                }
+
+                foreach (var viewer in GetRegisteredInstances())
+                {
+                    if (viewer.Dispatcher.HasShutdownStarted || viewer.Dispatcher.HasShutdownFinished)
+                    {
+                        continue;
+                    }
+
+                    if (viewer.Dispatcher.CheckAccess())
+                    {
+                        viewer.FinishActiveAnimations();
+                    }
+                    else
+                    {
+                        viewer.Dispatcher.BeginInvoke(new Action(viewer.FinishActiveAnimations));
+                    }
+                }
+            }
+        }
+
+        private bool CanAnimateScroll => IsScrollAnimationEnabled && IsGlobalScrollAnimationEnabled;
+
+        private static void RegisterInstance(ScrollViewerEx viewer)
+        {
+            lock (s_instancesLock)
+            {
+                s_instances.RemoveAll(reference => !reference.TryGetTarget(out _));
+                s_instances.Add(new WeakReference<ScrollViewerEx>(viewer));
+            }
+        }
+
+        private static List<ScrollViewerEx> GetRegisteredInstances()
+        {
+            var viewers = new List<ScrollViewerEx>();
+            lock (s_instancesLock)
+            {
+                for (int index = s_instances.Count - 1; index >= 0; index--)
+                {
+                    if (s_instances[index].TryGetTarget(out var viewer))
+                    {
+                        viewers.Add(viewer);
+                    }
+                    else
+                    {
+                        s_instances.RemoveAt(index);
+                    }
+                }
+            }
+
+            return viewers;
         }
 
         #region Orientation
@@ -137,16 +213,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 return;
             }
 
-            var viewer = (ScrollViewerEx)d;
-            if (viewer._isVerticalAnimationActive)
-            {
-                viewer.Scroll(viewer.LastVerticalLocation, Orientation.Vertical);
-            }
-
-            if (viewer._isHorizontalAnimationActive)
-            {
-                viewer.Scroll(viewer.LastHorizontalLocation, Orientation.Horizontal);
-            }
+            ((ScrollViewerEx)d).FinishActiveAnimations();
         }
 
         public bool IsScrollAnimationEnabled
@@ -223,7 +290,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
             e.Handled = true;
 
-            if (IsScrollAnimationEnabled)
+            if (CanAnimateScroll)
             {
                 if (isVertical)
                 {
@@ -294,7 +361,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
         /// <returns><see langword="true"/> if the view is changed; otherwise, <see langword="false"/>.</returns>
         public bool ChangeView(double? horizontalOffset, double? verticalOffset, float? zoomFactor, bool disableAnimation)
         {
-            bool animate = IsScrollAnimationEnabled && !disableAnimation;
+            bool animate = CanAnimateScroll && !disableAnimation;
 
             if (horizontalOffset.HasValue)
             {
@@ -430,6 +497,19 @@ namespace iNKORE.UI.WPF.Modern.Controls
             ScrollViewerBehavior.SetIsAnimating(
                 this,
                 _isVerticalAnimationActive || _isHorizontalAnimationActive);
+        }
+
+        private void FinishActiveAnimations()
+        {
+            if (_isVerticalAnimationActive)
+            {
+                Scroll(LastVerticalLocation, Orientation.Vertical);
+            }
+
+            if (_isHorizontalAnimationActive)
+            {
+                Scroll(LastHorizontalLocation, Orientation.Horizontal);
+            }
         }
 
         private void UpdateVisualState(bool useTransitions = true)

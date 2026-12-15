@@ -407,6 +407,33 @@ public sealed class ThemeAndControlSmokeTests
             Assert.Equal(expectedTarget, viewer.VerticalOffset, 2);
             Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer),
                 "A completed animation must clear the in-progress state.");
+
+            bool originalGlobalSetting = ScrollViewerEx.IsGlobalScrollAnimationEnabled;
+            try
+            {
+                ScrollViewerEx.IsGlobalScrollAnimationEnabled = true;
+                double globalToggleStart = viewer.VerticalOffset;
+                RaiseMouseWheel(viewer, -120);
+                Assert.True(ScrollViewerBehavior.GetIsAnimating(viewer),
+                    "The process-wide setting should permit animation when enabled.");
+
+                ScrollViewerEx.IsGlobalScrollAnimationEnabled = false;
+                double globalToggleTarget = Math.Min(viewer.ScrollableHeight, globalToggleStart + 120);
+                Assert.Equal(globalToggleTarget, viewer.VerticalOffset, 2);
+                Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer),
+                    "Disabling the global setting should finish active animations.");
+
+                double globalDisabledStart = viewer.VerticalOffset;
+                RaiseMouseWheel(viewer, -120);
+                double globalDisabledTarget = Math.Min(viewer.ScrollableHeight, globalDisabledStart + 120);
+                Assert.Equal(globalDisabledTarget, viewer.VerticalOffset, 2);
+                Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer),
+                    "The global setting should disable subsequent wheel animations.");
+            }
+            finally
+            {
+                ScrollViewerEx.IsGlobalScrollAnimationEnabled = originalGlobalSetting;
+            }
         }
         finally
         {
