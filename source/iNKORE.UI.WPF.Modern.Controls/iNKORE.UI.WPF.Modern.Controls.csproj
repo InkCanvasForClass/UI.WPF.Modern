@@ -73,7 +73,7 @@
     <!-- Set in a target because PackageVersion isn't defined yet when this file is evaluated. -->
     <Target Name="SetNuspecProperties" BeforeTargets="_GetOutputItemsFromPack">
         <PropertyGroup>
-            <NuspecProperties>$(NuspecProperties);version=$(PackageVersion)</NuspecProperties>
+            <NuspecProperties>$(NuspecProperties);version=$(Version)</NuspecProperties>
             <NuspecProperties>$(NuspecProperties);configuration=$(Configuration)</NuspecProperties>
             <NuspecProperties>$(NuspecProperties);uiwpfVersion=@(PackageReference->WithMetadataValue('Identity', 'iNKORE.UI.WPF')->'%(Version)')</NuspecProperties>
         </PropertyGroup>
