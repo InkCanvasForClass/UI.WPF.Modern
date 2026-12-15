@@ -14,6 +14,10 @@ namespace iNKORE.UI.WPF.Modern.Controls
     {
         private double LastVerticalLocation = 0;
         private double LastHorizontalLocation = 0;
+        private bool _isVerticalAnimationActive;
+        private bool _isHorizontalAnimationActive;
+        private DoubleAnimation _verticalScrollAnimation;
+        private DoubleAnimation _horizontalScrollAnimation;
 
         public ScrollViewerEx()
         {
@@ -124,7 +128,26 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 nameof(IsScrollAnimationEnabled),
                 typeof(bool),
                 typeof(ScrollViewerEx),
-                new PropertyMetadata(true));
+                new PropertyMetadata(true, OnIsScrollAnimationEnabledChanged));
+
+        private static void OnIsScrollAnimationEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if ((bool)e.NewValue)
+            {
+                return;
+            }
+
+            var viewer = (ScrollViewerEx)d;
+            if (viewer._isVerticalAnimationActive)
+            {
+                viewer.Scroll(viewer.LastVerticalLocation, Orientation.Vertical);
+            }
+
+            if (viewer._isHorizontalAnimationActive)
+            {
+                viewer.Scroll(viewer.LastHorizontalLocation, Orientation.Horizontal);
+            }
+        }
 
         public bool IsScrollAnimationEnabled
         {
@@ -165,87 +188,72 @@ namespace iNKORE.UI.WPF.Modern.Controls
         /// <inheritdoc/>
         protected override void OnMouseWheel(MouseWheelEventArgs e)
         {
-            Orientation direction = GetDirection();
+            HandleWheelInput(e, GetDirection());
+        }
 
-            if (direction == Orientation.Vertical)
-            {
-                double wheelChange = RewriteWheelChange && ActualHeight > 0
+        private void HandleWheelInput(MouseWheelEventArgs e, Orientation direction)
+        {
+            bool isVertical = direction == Orientation.Vertical;
+            double wheelChange = isVertical
+                ? (RewriteWheelChange && ActualHeight > 0
                     ? e.Delta * (ViewportHeight / 1.5) * WheelSensitivity / ActualHeight
-                    : e.Delta * WheelSensitivity;
+                    : e.Delta * WheelSensitivity)
+                : (RewriteWheelChange && ActualWidth > 0
+                    ? e.Delta * (ViewportWidth / 1.5) * WheelSensitivity / ActualWidth
+                    : e.Delta * WheelSensitivity);
 
-                if (wheelChange == 0 || double.IsNaN(wheelChange) || double.IsInfinity(wheelChange))
+            if (wheelChange == 0 || double.IsNaN(wheelChange) || double.IsInfinity(wheelChange))
+            {
+                return;
+            }
+
+            double scrollableExtent = isVertical ? ScrollableHeight : ScrollableWidth;
+            double currentTarget = isVertical
+                ? (_isVerticalAnimationActive ? LastVerticalLocation : VerticalOffset)
+                : (_isHorizontalAnimationActive ? LastHorizontalLocation : HorizontalOffset);
+            currentTarget = Math.Max(0, Math.Min(scrollableExtent, currentTarget));
+
+            double newTarget = Math.Max(0, Math.Min(scrollableExtent, currentTarget - wheelChange));
+
+            // Allow the event to bubble when this viewer has reached the requested boundary.
+            if (newTarget == currentTarget)
+            {
+                return;
+            }
+
+            e.Handled = true;
+
+            if (IsScrollAnimationEnabled)
+            {
+                if (isVertical)
                 {
-                    return;
-                }
-
-                double newOffset = LastVerticalLocation - wheelChange;
-                newOffset = Math.Max(0, Math.Min(ScrollableHeight, newOffset));
-
-                // Let the event bubble when this viewer cannot consume any more scroll input.
-                if (newOffset == LastVerticalLocation)
-                {
-                    return;
-                }
-
-                e.Handled = true;
-                ScrollToVerticalOffset(LastVerticalLocation);
-
-                if (IsScrollAnimationEnabled)
-                {
-                    double scale = Math.Abs((LastVerticalLocation - newOffset) / wheelChange);
-                    AnimateScroll(newOffset, direction, scale);
+                    LastVerticalLocation = newTarget;
                 }
                 else
                 {
-                    Scroll(newOffset, direction);
+                    LastHorizontalLocation = newTarget;
                 }
 
-                LastVerticalLocation = newOffset;
+                double scale = Math.Abs((currentTarget - newTarget) / wheelChange);
+                AnimateScroll(newTarget, direction, scale);
             }
             else
             {
-                double wheelChange = RewriteWheelChange && ActualWidth > 0
-                    ? e.Delta * (ViewportWidth / 1.5) * WheelSensitivity / ActualWidth
-                    : e.Delta * WheelSensitivity;
-
-                if (wheelChange == 0 || double.IsNaN(wheelChange) || double.IsInfinity(wheelChange))
-                {
-                    return;
-                }
-
-                double newOffset = LastHorizontalLocation - wheelChange;
-                newOffset = Math.Max(0, Math.Min(ScrollableWidth, newOffset));
-
-                // Let the event bubble when this viewer cannot consume any more scroll input.
-                if (newOffset == LastHorizontalLocation)
-                {
-                    return;
-                }
-
-                e.Handled = true;
-                ScrollToHorizontalOffset(LastHorizontalLocation);
-
-                if (IsScrollAnimationEnabled)
-                {
-                    double scale = Math.Abs((LastHorizontalLocation - newOffset) / wheelChange);
-                    AnimateScroll(newOffset, direction, scale);
-                }
-                else
-                {
-                    Scroll(newOffset, direction);
-                }
-
-                LastHorizontalLocation = newOffset;
+                Scroll(newTarget, direction);
             }
         }
 
-        /// <inheritdoc/>
         protected override void OnScrollChanged(ScrollChangedEventArgs e)
         {
             base.OnScrollChanged(e);
-            if (!ScrollViewerBehavior.GetIsAnimating(this))
+
+            if (!_isVerticalAnimationActive)
             {
                 LastVerticalLocation = VerticalOffset;
+            }
+
+            if (!_isHorizontalAnimationActive)
+            {
                 LastHorizontalLocation = HorizontalOffset;
             }
         }
@@ -286,96 +294,147 @@ namespace iNKORE.UI.WPF.Modern.Controls
         /// <returns><see langword="true"/> if the view is changed; otherwise, <see langword="false"/>.</returns>
         public bool ChangeView(double? horizontalOffset, double? verticalOffset, float? zoomFactor, bool disableAnimation)
         {
-            if (disableAnimation)
-            {
-                if (horizontalOffset.HasValue)
-                {
-                    ScrollToHorizontalOffset(horizontalOffset.Value);
-                }
+            bool animate = IsScrollAnimationEnabled && !disableAnimation;
 
-                if (verticalOffset.HasValue)
-                {
-                    ScrollToVerticalOffset(verticalOffset.Value);
-                }
-            }
-            else
+            if (horizontalOffset.HasValue)
             {
-                if (horizontalOffset.HasValue)
+                double target = horizontalOffset.Value;
+                if (!double.IsNaN(target) && !double.IsInfinity(target))
                 {
-                    ScrollToHorizontalOffset(LastHorizontalLocation);
-                    if (IsScrollAnimationEnabled)
+                    target = Math.Max(0, Math.Min(ScrollableWidth, target));
+                    if (animate)
                     {
-                        AnimateScroll(Math.Min(ScrollableWidth, horizontalOffset.Value), Orientation.Horizontal, 1);
+                        LastHorizontalLocation = target;
+                        AnimateScroll(target, Orientation.Horizontal, 1);
                     }
                     else
                     {
-                        Scroll(Math.Min(ScrollableWidth, horizontalOffset.Value), Orientation.Horizontal);
+                        Scroll(target, Orientation.Horizontal);
                     }
-                    LastHorizontalLocation = horizontalOffset.Value;
-                }
-
-                if (verticalOffset.HasValue)
-                {
-                    ScrollToVerticalOffset(LastVerticalLocation);
-                    if (IsScrollAnimationEnabled)
-                    {
-                        AnimateScroll(Math.Min(ScrollableHeight, verticalOffset.Value), Orientation.Vertical, 1);
-                    }
-                    else
-                    {
-                        Scroll(Math.Min(ScrollableHeight, verticalOffset.Value), Orientation.Vertical);
-                    }
-                    LastVerticalLocation = verticalOffset.Value;
                 }
             }
 
-            return true; // TODO
+            if (verticalOffset.HasValue)
+            {
+                double target = verticalOffset.Value;
+                if (!double.IsNaN(target) && !double.IsInfinity(target))
+                {
+                    target = Math.Max(0, Math.Min(ScrollableHeight, target));
+                    if (animate)
+                    {
+                        LastVerticalLocation = target;
+                        AnimateScroll(target, Orientation.Vertical, 1);
+                    }
+                    else
+                    {
+                        Scroll(target, Orientation.Vertical);
+                    }
+                }
+            }
+
+            return true;
         }
 
         private void AnimateScroll(double ToValue, Orientation Direction, double Scale)
         {
             if (Direction == Orientation.Vertical)
             {
-                BeginAnimation(ScrollViewerBehavior.VerticalOffsetProperty, null);
-                DoubleAnimation Animation = new DoubleAnimation();
-                Animation.EasingFunction = new CubicEase() { EasingMode = EasingMode.EaseOut };
-                Animation.From = VerticalOffset;
-                Animation.To = ToValue;
-                Animation.Duration = TimeSpan.FromMilliseconds(400 * Scale);
-                //Timeline.SetDesiredFrameRate(Animation, 40);
-                BeginAnimation(ScrollViewerBehavior.VerticalOffsetProperty, Animation);
+                BeginAnimation(ScrollViewerBehavior.VerticalOffsetProperty, null)        private void AnimateScroll(double targetOffset, Orientation direction, double scale)
+        {
+            double durationScale = Math.Max(0.2, Math.Min(1, scale));
+            var animation = new DoubleAnimation
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                Duration = TimeSpan.FromMilliseconds(400 * durationScale)
+            };
+
+            if (direction == Orientation.Vertical)
+            {
+                // Use the in-flight offset as the new start point. Replacing the clock
+                // retargets the existing motion without snapping to the previous target.
+                animation.From = VerticalOffset;
+                animation.To = Math.Max(0, Math.Min(ScrollableHeight, targetOffset));
+                _verticalScrollAnimation = animation;
+                _isVerticalAnimationActive = true;
+                animation.Completed += OnVerticalScrollAnimationCompleted;
+                UpdateAnimationState();
+                BeginAnimation(ScrollViewerBehavior.VerticalOffsetProperty, animation);
             }
             else
             {
-                BeginAnimation(ScrollViewerBehavior.HorizontalOffsetProperty, null);
-                DoubleAnimation Animation = new DoubleAnimation();
-                Animation.EasingFunction = new CubicEase() { EasingMode = EasingMode.EaseOut };
-                Animation.From = HorizontalOffset;
-                Animation.To = ToValue;
-                Animation.Duration = TimeSpan.FromMilliseconds(400 * Scale);
-                //Timeline.SetDesiredFrameRate(Animation, 40);
-                BeginAnimation(ScrollViewerBehavior.HorizontalOffsetProperty, Animation);
+                animation.From = HorizontalOffset;
+                animation.To = Math.Max(0, Math.Min(ScrollableWidth, targetOffset));
+                _horizontalScrollAnimation = animation;
+                _isHorizontalAnimationActive = true;
+                animation.Completed += OnHorizontalScrollAnimationCompleted;
+                UpdateAnimationState();
+                BeginAnimation(ScrollViewerBehavior.HorizontalOffsetProperty, animation);
             }
-
-            BeginAnimation(ScrollViewerBehavior.IsAnimatingProperty, null);
-            BooleanAnimationUsingKeyFrames keyFramesAnimation = new BooleanAnimationUsingKeyFrames();
-            keyFramesAnimation.KeyFrames.Add(new DiscreteBooleanKeyFrame(true, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(0))));
-            keyFramesAnimation.KeyFrames.Add(new DiscreteBooleanKeyFrame(false, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(400 * Scale + 1))));
-            BeginAnimation(ScrollViewerBehavior.IsAnimatingProperty, keyFramesAnimation);
         }
 
-        private void Scroll(double ToValue, Orientation Direction)
+        private void OnVerticalScrollAnimationCompleted(object sender, EventArgs e)
         {
-            if (Direction == Orientation.Vertical)
+            if (!ReferenceEquals(sender, _verticalScrollAnimation))
             {
-                ScrollToVerticalOffset(ToValue);
+                return;
+            }
+
+            double finalOffset = VerticalOffset;
+            ScrollViewerBehavior.SetVerticalOffset(this, finalOffset);
+            BeginAnimation(ScrollViewerBehavior.VerticalOffsetProperty, null);
+            _verticalScrollAnimation = null;
+            _isVerticalAnimationActive = false;
+            LastVerticalLocation = VerticalOffset;
+            UpdateAnimationState();
+        }
+
+        private void OnHorizontalScrollAnimationCompleted(object sender, EventArgs e)
+        {
+            if (!ReferenceEquals(sender, _horizontalScrollAnimation))
+            {
+                return;
+            }
+
+            double finalOffset = HorizontalOffset;
+            ScrollViewerBehavior.SetHorizontalOffset(this, finalOffset);
+            BeginAnimation(ScrollViewerBehavior.HorizontalOffsetProperty, null);
+            _horizontalScrollAnimation = null;
+            _isHorizontalAnimationActive = false;
+            LastHorizontalLocation = HorizontalOffset;
+            UpdateAnimationState();
+        }
+
+        private void Scroll(double targetOffset, Orientation direction)
+        {
+            if (direction == Orientation.Vertical)
+            {
+                targetOffset = Math.Max(0, Math.Min(ScrollableHeight, targetOffset));
+                _verticalScrollAnimation = null;
+                _isVerticalAnimationActive = false;
+                ScrollViewerBehavior.SetVerticalOffset(this, targetOffset);
+                BeginAnimation(ScrollViewerBehavior.VerticalOffsetProperty, null);
+                ScrollToVerticalOffset(targetOffset);
+                LastVerticalLocation = VerticalOffset;
             }
             else
             {
-                ScrollToHorizontalOffset(ToValue);
+                targetOffset = Math.Max(0, Math.Min(ScrollableWidth, targetOffset));
+                _horizontalScrollAnimation = null;
+                _isHorizontalAnimationActive = false;
+                ScrollViewerBehavior.SetHorizontalOffset(this, targetOffset);
+                BeginAnimation(ScrollViewerBehavior.HorizontalOffsetProperty, null);
+                ScrollToHorizontalOffset(targetOffset);
+                LastHorizontalLocation = HorizontalOffset;
             }
 
-            ScrollViewerBehavior.SetIsAnimating(this, false);
+            UpdateAnimationState();
+        }
+
+        private void UpdateAnimationState()
+        {
+            ScrollViewerBehavior.SetIsAnimating(
+                this,
+                _isVerticalAnimationActive || _isHorizontalAnimationActive);
         }
 
         private void UpdateVisualState(bool useTransitions = true)

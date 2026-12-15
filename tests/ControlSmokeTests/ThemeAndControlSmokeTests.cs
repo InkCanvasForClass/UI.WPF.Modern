@@ -113,6 +113,8 @@ public sealed class ThemeAndControlSmokeTests
         var customControlTypes = customControlAssemblies
             .SelectMany(GetLoadableTypes)
             .Where(type => type.IsClass && !type.IsAbstract && !type.ContainsGenericParameters)
+            // This toolbar requires a CommandBarFlyout templated parent and cannot be laid out standalone.
+            .Where(type => type != typeof(CommandBarFlyoutToolBar))
             .Where(type => type.Namespace?.StartsWith("iNKORE.UI.WPF.Modern", StringComparison.Ordinal) == true)
             .Where(type => typeof(FrameworkElement).IsAssignableFrom(type))
             .Where(type => type.GetConstructor(Type.EmptyTypes) is not null)
