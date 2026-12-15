@@ -5,7 +5,11 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows.Threading;
 using iNKORE.UI.WPF.Modern.Controls;
+using iNKORE.UI.WPF.Modern.Controls.Helpers;
 using Xunit;
 
 namespace iNKORE.UI.WPF.Modern.ControlSmokeTests;
@@ -19,6 +23,11 @@ public sealed class ThemeAndControlSmokeTests
         {
             VerifyThemeResourcesAndControls();
             VerifyWheelAtBoundaryBubblesWithoutStickingAnimation();
+            VerifyListViewVirtualizationWithHeaderAndFooter();
+            VerifyGroupedListViewKeepsVirtualizationEnabled();
+            VerifyListViewTemplateBudgetAndMultiSelectState();
+            VerifyScrollAnimationCanBeDisabledAndRapidWheelInputConverges();
+            VerifyDataGridRowAndColumnVirtualization();
         });
     }
 
@@ -152,6 +161,348 @@ public sealed class ThemeAndControlSmokeTests
             ScrollViewerBehavior.GetIsAnimating(inner),
             "A wheel event that produces no movement must not leave the viewer in the animating state.");
     }
+
+
+    private static void VerifyListViewVirtualizationWithHeaderAndFooter()
+    {
+        var items = Enumerable.Range(0, 4000)
+            .Select(index => new VirtualizedRow(index, $"Group {index % 20:D2}"))
+            .ToArray();
+
+        var listView = new ListView
+        {
+            ItemsSource = items,
+            SelectionMode = SelectionMode.Single,
+            ScrollViewer = { }
+        };
+        VirtualizingPanel.SetIsVirtualizing(listView, true);
+        VirtualizingPanel.SetVirtualizationMode(listView, VirtualizationMode.Recycling);
+        VirtualizingPanel.SetIsVirtualizingWhenGrouping(listView, true);
+        ScrollViewer.SetCanContentScroll(listView, true);
+        ListViewHelper.SetHeader(listView, new TextBlock { Text = "LIST HEADER MARKER" });
+        ListViewHelper.SetFooter(listView, new TextBlock { Text = "LIST FOOTER MARKER" });
+
+        var window = ShowInWindow(listView, 680, 440);
+        try
+        {
+            var realized = CountGeneratedContainers<ListViewItem>(listView);
+            Assert.InRange(realized, 1, items.Length / 4);
+            Assert.True(ContainsText(listView, "LIST HEADER MARKER"), "ListView header content must remain visible.");
+            Assert.True(ContainsText(listView, "LIST FOOTER MARKER"), "ListView footer content must remain visible.");
+            Assert.True(ScrollViewer.GetCanContentScroll(listView), "ListView must retain logical scrolling for virtualization.");
+        }
+        finally
+        {
+            window.Close();
+            PumpDispatcher(Application.Current.Dispatcher, 50);
+        }
+    }
+
+    private static void VerifyGroupedListViewKeepsVirtualizationEnabled()
+    {
+        var items = Enumerable.Range(0, 4000)
+            .Select(index => new VirtualizedRow(index, $"Group {index % 20:D2}"))
+            .ToArray();
+        var view = new ListCollectionView(items);
+        view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(VirtualizedRow.Group)));
+
+        var listView = new ListView
+        {
+            ItemsSource = view,
+            SelectionMode = SelectionMode.Single
+        };
+        listView.GroupStyle.Add(new GroupStyle());
+        VirtualizingPanel.SetIsVirtualizing(listView, true);
+        VirtualizingPanel.SetIsVirtualizingWhenGrouping(listView, true);
+        VirtualizingPanel.SetVirtualizationMode(listView, VirtualizationMode.Recycling);
+        ScrollViewer.SetCanContentScroll(listView, true);
+
+        var window = ShowInWindow(listView, 680, 440);
+        try
+        {
+            Assert.True(ScrollViewer.GetCanContentScroll(listView),
+                "Grouped ListView must not switch to physical scrolling when grouping virtualization is enabled.");
+
+            var realizedItems = CountVisualDescendants<ListViewItem>(listView);
+            Assert.InRange(realizedItems, 1, items.Length / 4);
+        }
+        finally
+        {
+            window.Close();
+            PumpDispatcher(Application.Current.Dispatcher, 50);
+        }
+    }
+
+    private static void VerifyListViewTemplateBudgetAndMultiSelectState()
+    {
+        var single = new ListView
+        {
+            ItemsSource = new[] { "One simple row" },
+            SelectionMode = SelectionMode.Single
+        };
+        var singleWindow = ShowInWindow(single, 500, 240);
+        try
+        {
+            var item = Assert.IsType<ListViewItem>(single.ItemContainerGenerator.ContainerFromIndex(0));
+            item.ApplyTemplate();
+            var multiSelectSquare = Assert.IsAssignableFrom<FrameworkElement>(
+                item.Template.FindName("MultiSelectSquare", item));
+            Assert.Equal(Visibility.Collapsed, multiSelectSquare.Visibility);
+
+            var layoutRoot = Assert.IsAssignableFrom<FrameworkElement>(item.Template.FindName("LayoutRoot", item));
+            Assert.True(PressHelper.GetIsEnabled(layoutRoot), "PressHelper should be attached to the item root.");
+            PressHelper.SetIsEnabled(layoutRoot, false);
+            Assert.False(PressHelper.GetIsEnabled(layoutRoot));
+            PressHelper.SetIsEnabled(layoutRoot, true);
+            Assert.True(PressHelper.GetIsEnabled(layoutRoot));
+
+            var visualCount = CountVisualDescendants<DependencyObject>(item);
+            Assert.InRange(visualCount, 1, 80);
+        }
+        finally
+        {
+            singleWindow.Close();
+            PumpDispatcher(Application.Current.Dispatcher, 50);
+        }
+
+        var multiple = new ListView
+        {
+            ItemsSource = new[] { "One simple row" },
+            SelectionMode = SelectionMode.Multiple
+        };
+        var multipleWindow = ShowInWindow(multiple, 500, 240);
+        try
+        {
+            var item = Assert.IsType<ListViewItem>(multiple.ItemContainerGenerator.ContainerFromIndex(0));
+            item.ApplyTemplate();
+            var multiSelectSquare = Assert.IsAssignableFrom<FrameworkElement>(
+                item.Template.FindName("MultiSelectSquare", item));
+            Assert.Equal(Visibility.Visible, multiSelectSquare.Visibility);
+        }
+        finally
+        {
+            multipleWindow.Close();
+            PumpDispatcher(Application.Current.Dispatcher, 50);
+        }
+    }
+
+    private static void VerifyScrollAnimationCanBeDisabledAndRapidWheelInputConverges()
+    {
+        var viewer = new ScrollViewerEx
+        {
+            Width = 300,
+            Height = 180,
+            IsScrollAnimationEnabled = false,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = new Border { Width = 240, Height = 1400 }
+        };
+        var window = ShowInWindow(viewer, 360, 240);
+        try
+        {
+            Assert.True(viewer.ScrollableHeight > 0);
+            RaiseMouseWheel(viewer, -120);
+            PumpDispatcher(viewer.Dispatcher, 50);
+
+            Assert.True(viewer.VerticalOffset > 0, "Disabling animation should still apply a wheel scroll immediately.");
+            Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer),
+                "The non-animated path must not leave the viewer in an animating state.");
+
+            var immediateTarget = Math.Min(viewer.ScrollableHeight, viewer.VerticalOffset + 80);
+            Assert.True(viewer.ChangeView(null, immediateTarget, null, disableAnimation: true));
+            PumpDispatcher(viewer.Dispatcher, 50);
+            Assert.Equal(immediateTarget, viewer.VerticalOffset, 1);
+
+            viewer.IsScrollAnimationEnabled = true;
+            var start = viewer.VerticalOffset;
+            RaiseMouseWheel(viewer, -120);
+            RaiseMouseWheel(viewer, -120);
+            Assert.True(ScrollViewerBehavior.GetIsAnimating(viewer),
+                "Animated wheel input should expose its in-progress state.");
+
+            PumpDispatcher(viewer.Dispatcher, 550);
+
+            var expectedTarget = Math.Min(viewer.ScrollableHeight, start + 240);
+            Assert.Equal(expectedTarget, viewer.VerticalOffset, 2);
+            Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer),
+                "A completed animation must clear the in-progress state.");
+        }
+        finally
+        {
+            window.Close();
+            PumpDispatcher(Application.Current.Dispatcher, 50);
+        }
+    }
+
+    private static void VerifyDataGridRowAndColumnVirtualization()
+    {
+        const int rowCount = 4000;
+        const int columnCount = 32;
+        var items = Enumerable.Range(0, rowCount)
+            .Select(index => new DataGridRowData(index, $"Data row {index:D5}"))
+            .ToArray();
+
+        var grid = new DataGrid
+        {
+            ItemsSource = items,
+            AutoGenerateColumns = false,
+            EnableRowVirtualization = true,
+            EnableColumnVirtualization = true,
+            CanUserAddRows = false,
+            CanUserDeleteRows = false,
+            SelectionMode = DataGridSelectionMode.Single,
+            SelectionUnit = DataGridSelectionUnit.FullRow,
+            HeadersVisibility = DataGridHeadersVisibility.All
+        };
+
+        for (var column = 0; column < columnCount; column++)
+        {
+            grid.Columns.Add(new DataGridTextColumn
+            {
+                Header = $"Column {column:D2}",
+                Binding = new Binding(nameof(DataGridRowData.Value)),
+                Width = new DataGridLength(180)
+            });
+        }
+
+        VirtualizingPanel.SetIsVirtualizing(grid, true);
+        VirtualizingPanel.SetVirtualizationMode(grid, VirtualizationMode.Recycling);
+
+        var window = ShowInWindow(grid, 760, 460);
+        try
+        {
+            var realizedRows = CountGeneratedContainers<DataGridRow>(grid);
+            Assert.InRange(realizedRows, 1, rowCount / 4);
+
+            var firstRow = grid.ItemContainerGenerator.ContainerFromIndex(0) as DataGridRow;
+            Assert.NotNull(firstRow);
+            var initialCells = CountVisualDescendants<DataGridCell>(firstRow!);
+            Assert.InRange(initialCells, 1, columnCount / 2);
+
+            grid.SelectedItem = items[0];
+            grid.CurrentCell = new DataGridCellInfo(items[0], grid.Columns[0]);
+            grid.UpdateLayout();
+            Assert.True(firstRow!.IsSelected, "Selecting a row must update its selection state.");
+            Assert.Equal(initialCells, CountVisualDescendants<DataGridCell>(firstRow));
+
+            grid.ScrollIntoView(items[0], grid.Columns[columnCount - 1]);
+            PumpDispatcher(grid.Dispatcher, 100);
+            var scrolledCells = CountVisualDescendants<DataGridCell>(firstRow);
+            Assert.InRange(scrolledCells, 1, columnCount / 2);
+            Assert.True(grid.EnableRowVirtualization);
+            Assert.True(grid.EnableColumnVirtualization);
+        }
+        finally
+        {
+            window.Close();
+            PumpDispatcher(Application.Current.Dispatcher, 50);
+        }
+    }
+
+    private static Window ShowInWindow(FrameworkElement content, double width, double height)
+    {
+        var window = new Window
+        {
+            Width = width,
+            Height = height,
+            Content = content,
+            ShowInTaskbar = false,
+            WindowStyle = WindowStyle.ToolWindow,
+            ShowActivated = false
+        };
+
+        window.Show();
+        PumpDispatcher(window.Dispatcher, 150);
+        content.UpdateLayout();
+        return window;
+    }
+
+    private static void RaiseMouseWheel(ScrollViewerEx viewer, int delta)
+    {
+        var args = new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, delta)
+        {
+            RoutedEvent = Mouse.MouseWheelEvent
+        };
+        viewer.RaiseEvent(args);
+    }
+
+    private static void PumpDispatcher(Dispatcher dispatcher, int milliseconds)
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(milliseconds)
+        };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            frame.Continue = false;
+        };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+    }
+
+    private static int CountGeneratedContainers<TContainer>(ItemsControl itemsControl)
+        where TContainer : DependencyObject
+    {
+        var count = 0;
+        for (var index = 0; index < itemsControl.Items.Count; index++)
+        {
+            if (itemsControl.ItemContainerGenerator.ContainerFromIndex(index) is TContainer)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static int CountVisualDescendants<TElement>(DependencyObject root)
+        where TElement : DependencyObject
+    {
+        var count = root is TElement ? 1 : 0;
+        if (root is not Visual && root is not System.Windows.Media.Media3D.Visual3D)
+        {
+            return count;
+        }
+
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            count += CountVisualDescendants<TElement>(VisualTreeHelper.GetChild(root, index));
+        }
+
+        return count;
+    }
+
+    private static bool ContainsText(DependencyObject root, string expected)
+    {
+        if (root is TextBlock textBlock && string.Equals(textBlock.Text, expected, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (root is not Visual && root is not System.Windows.Media.Media3D.Visual3D)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            if (ContainsText(VisualTreeHelper.GetChild(root, index), expected))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private sealed record VirtualizedRow(int Index, string Group)
+    {
+        public override string ToString() => $"Item {Index:D5} in {Group}";
+    }
+
+    private sealed record DataGridRowData(int Index, string Value);
 
     private static IEnumerable<Type> GetLoadableTypes(Assembly assembly)
     {
