@@ -4,6 +4,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using iNKORE.UI.WPF.Modern.Controls;
 using Xunit;
 
@@ -14,7 +15,11 @@ public sealed class ThemeAndControlSmokeTests
     [Fact]
     public void Theme_resources_and_public_controls_load_on_sta()
     {
-        RunOnSta(VerifyThemeResourcesAndControls);
+        RunOnSta(() =>
+        {
+            VerifyThemeResourcesAndControls();
+            VerifyWheelAtBoundaryBubblesWithoutStickingAnimation();
+        });
     }
 
     private static void VerifyThemeResourcesAndControls()
@@ -100,6 +105,52 @@ public sealed class ThemeAndControlSmokeTests
 
         Assert.True(failures.Count == 0,
             "Control construction/template/layout failures:" + Environment.NewLine + string.Join(Environment.NewLine, failures));
+    }
+
+    private static void VerifyWheelAtBoundaryBubblesWithoutStickingAnimation()
+    {
+        var inner = new ScrollViewerEx
+        {
+            Width = 120,
+            Height = 120,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            IsScrollAnimationEnabled = true,
+            Content = new Border
+            {
+                Width = 100,
+                Height = 600
+            }
+        };
+
+        var parent = new Border { Child = inner };
+        parent.Measure(new Size(140, 140));
+        parent.Arrange(new Rect(0, 0, 140, 140));
+        parent.UpdateLayout();
+
+        Assert.True(inner.ScrollableHeight > 0, "The inner ScrollViewer must have a scrollable range.");
+
+        inner.ScrollToVerticalOffset(inner.ScrollableHeight);
+        parent.UpdateLayout();
+        Assert.Equal(inner.ScrollableHeight, inner.VerticalOffset, 2);
+
+        var parentReceivedWheel = false;
+        parent.AddHandler(
+            Mouse.MouseWheelEvent,
+            new MouseWheelEventHandler((_, _) => parentReceivedWheel = true));
+
+        var args = new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120)
+        {
+            RoutedEvent = Mouse.MouseWheelEvent
+        };
+
+        inner.RaiseEvent(args);
+
+        Assert.False(args.Handled, "A viewer at its lower boundary must not mark the wheel event handled.");
+        Assert.True(parentReceivedWheel, "The wheel event must bubble to the parent when the inner viewer cannot scroll further.");
+        Assert.False(
+            ScrollViewerBehavior.GetIsAnimating(inner),
+            "A wheel event that produces no movement must not leave the viewer in the animating state.");
     }
 
     private static IEnumerable<Type> GetLoadableTypes(Assembly assembly)
