@@ -32,6 +32,10 @@
                           ScrollViewer.CanContentScroll="True"
                           VirtualizingPanel.IsVirtualizing="True"
                           VirtualizingPanel.VirtualizationMode="Recycling">
+                    <ListView.Style>
+                        <!-- A local style bypasses the library's implicit style and leaves WPF's theme style in place. -->
+                        <Style TargetType="{x:Type ListView}" />
+                    </ListView.Style>
                     <ListView.ItemTemplate>
                         <DataTemplate>
                             <Grid Margin="4">
