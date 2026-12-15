@@ -25,6 +25,7 @@ public sealed class ThemeAndControlSmokeTests
             RunScenario("Theme/control loading", VerifyThemeResourcesAndControls, failures);
             RunScenario("Nested scroll boundary", VerifyWheelAtBoundaryBubblesWithoutStickingAnimation, failures);
             RunScenario("ListView virtualization with header/footer", VerifyListViewVirtualizationWithHeaderAndFooter, failures);
+            RunScenario("GridView ListView virtualization", VerifyGridViewStyleKeepsListVirtualized, failures);
             RunScenario("Grouped ListView virtualization", VerifyGroupedListViewKeepsVirtualizationEnabled, failures);
             RunScenario("ListView template and multi-select", VerifyListViewTemplateBudgetAndMultiSelectState, failures);
             RunScenario("Scroll animation and rapid wheel input", VerifyScrollAnimationCanBeDisabledAndRapidWheelInputConverges, failures);
@@ -210,6 +211,58 @@ public sealed class ThemeAndControlSmokeTests
             PumpDispatcher(listView.Dispatcher, 100);
             Assert.True(ContainsText(listView, "LIST FOOTER MARKER"), "ListView footer content must remain visible at the end of the list.");
             Assert.True(ScrollViewer.GetCanContentScroll(listView), "ListView must retain logical scrolling for virtualization.");
+        }
+        finally
+        {
+            window.Close();
+            PumpDispatcher(Application.Current.Dispatcher, 50);
+        }
+    }
+
+    private static void VerifyGridViewStyleKeepsListVirtualized()
+    {
+        var items = Enumerable.Range(0, 3000)
+            .Select(index => new VirtualizedRow(index, $"Group {index % 20:D2}"))
+            .ToArray();
+
+        var view = new System.Windows.Controls.GridView();
+        view.Columns.Add(new System.Windows.Controls.GridViewColumn
+        {
+            Header = "Index",
+            DisplayMemberBinding = new Binding(nameof(VirtualizedRow.Index)),
+            Width = 120
+        });
+        view.Columns.Add(new System.Windows.Controls.GridViewColumn
+        {
+            Header = "Group",
+            DisplayMemberBinding = new Binding(nameof(VirtualizedRow.Group)),
+            Width = 180
+        });
+
+        var listView = new ListView
+        {
+            ItemsSource = items,
+            SelectionMode = SelectionMode.Single,
+            View = view
+        };
+        VirtualizingPanel.SetIsVirtualizing(listView, true);
+        VirtualizingPanel.SetVirtualizationMode(listView, VirtualizationMode.Recycling);
+        ScrollViewer.SetCanContentScroll(listView, true);
+        ListViewHelper.SetHeader(listView, new TextBlock { Text = "GRID VIEW HEADER MARKER" });
+        ListViewHelper.SetFooter(listView, new TextBlock { Text = "GRID VIEW FOOTER MARKER" });
+
+        var window = ShowInWindow(listView, 680, 440);
+        try
+        {
+            var realized = CountGeneratedContainers<ListViewItem>(listView);
+            Assert.InRange(realized, 1, items.Length / 4);
+            Assert.True(ContainsText(listView, "GRID VIEW HEADER MARKER"));
+
+            var scrollViewer = FindVisualDescendant<ScrollViewer>(listView);
+            Assert.NotNull(scrollViewer);
+            scrollViewer!.ScrollToEnd();
+            PumpDispatcher(listView.Dispatcher, 100);
+            Assert.True(ContainsText(listView, "GRID VIEW FOOTER MARKER"));
         }
         finally
         {
