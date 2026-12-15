@@ -317,6 +317,8 @@ public sealed class ThemeAndControlSmokeTests
         var singleWindow = ShowInWindow(single, 500, 240);
         try
         {
+            // The disabled-state storyboard keeps the checkbox visible during its exit transition.
+            PumpDispatcher(single.Dispatcher, 400);
             var item = Assert.IsType<ListViewItem>(single.ItemContainerGenerator.ContainerFromIndex(0));
             item.ApplyTemplate();
             var multiSelectSquare = Assert.IsAssignableFrom<FrameworkElement>(
