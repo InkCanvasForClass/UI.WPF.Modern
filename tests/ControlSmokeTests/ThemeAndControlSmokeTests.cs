@@ -33,6 +33,7 @@ public sealed class ThemeAndControlSmokeTests
             RunScenario("Grouped ListView virtualization", VerifyGroupedListViewKeepsVirtualizationEnabled, failures);
             RunScenario("ListView template and multi-select", VerifyListViewTemplateBudgetAndMultiSelectState, failures);
             RunScenario("Scroll animation and rapid wheel input", VerifyScrollAnimationCanBeDisabledAndRapidWheelInputConverges, failures);
+            RunScenario("Duplicate ChangeView destination", VerifyDuplicateChangeViewDoesNotRestartAnimation, failures);
             RunScenario("DataGrid row/column virtualization", VerifyDataGridRowAndColumnVirtualization, failures);
 
             Assert.True(failures.Count == 0,
@@ -436,6 +437,41 @@ public sealed class ThemeAndControlSmokeTests
             {
                 ScrollViewerEx.IsGlobalScrollAnimationEnabled = originalGlobalSetting;
             }
+        }
+        finally
+        {
+            window.Close();
+            PumpDispatcher(Application.Current.Dispatcher, 50);
+        }
+    }
+
+    private static void VerifyDuplicateChangeViewDoesNotRestartAnimation()
+    {
+        var viewer = new ScrollViewerEx
+        {
+            Width = 300,
+            Height = 180,
+            IsScrollAnimationEnabled = true,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = new Border { Width = 240, Height = 1400 }
+        };
+        var window = ShowInWindow(viewer, 360, 240);
+        try
+        {
+            double target = Math.Min(viewer.ScrollableHeight, 300);
+            Assert.True(target > 0);
+            Assert.True(viewer.ChangeView(null, target, null));
+            Assert.True(ScrollViewerBehavior.GetIsAnimating(viewer));
+
+            // Let the first animation advance, then repeat the same destination.
+            // The duplicate request must not create a fresh 400 ms animation clock.
+            PumpDispatcher(viewer.Dispatcher, 220);
+            Assert.True(viewer.ChangeView(null, target, null));
+            PumpDispatcherUntil(viewer.Dispatcher, () => !ScrollViewerBehavior.GetIsAnimating(viewer), 340);
+
+            Assert.Equal(target, viewer.VerticalOffset, 2);
+            Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer));
         }
         finally
         {
