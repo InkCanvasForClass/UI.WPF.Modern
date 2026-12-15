@@ -20,6 +20,17 @@ namespace iNKORE.UI.WPF.Modern.Controls
         private DoubleAnimation _horizontalScrollAnimation;
         private static bool s_isGlobalScrollAnimationEnabled = true;
 
+        // CubicEase is immutable after freezing and can be shared by every scroll animation.
+        // This avoids allocating a new Freezable for every mouse-wheel retarget.
+        private static readonly CubicEase s_scrollEasingFunction = CreateScrollEasingFunction();
+
+        private static CubicEase CreateScrollEasingFunction()
+        {
+            var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+            easing.Freeze();
+            return easing;
+        }
+
         public ScrollViewerEx()
         {
             Loaded += OnLoaded;
@@ -307,14 +318,21 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 if (!double.IsNaN(target) && !double.IsInfinity(target))
                 {
                     target = Math.Max(0, Math.Min(ScrollableWidth, target));
-                    if (animate)
+                    double currentTarget = _isHorizontalAnimationActive ? LastHorizontalLocation : HorizontalOffset;
+                    bool mustFinishActiveAnimation = _isHorizontalAnimationActive && disableAnimation;
+
+                    // Repeated requests for the same destination must not restart the animation clock.
+                    if (target != currentTarget || mustFinishActiveAnimation)
                     {
-                        LastHorizontalLocation = target;
-                        AnimateScroll(target, Orientation.Horizontal, 1);
-                    }
-                    else
-                    {
-                        Scroll(target, Orientation.Horizontal);
+                        if (animate)
+                        {
+                            LastHorizontalLocation = target;
+                            AnimateScroll(target, Orientation.Horizontal, 1);
+                        }
+                        else
+                        {
+                            Scroll(target, Orientation.Horizontal);
+                        }
                     }
                 }
             }
@@ -325,18 +343,26 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 if (!double.IsNaN(target) && !double.IsInfinity(target))
                 {
                     target = Math.Max(0, Math.Min(ScrollableHeight, target));
-                    if (animate)
+                    double currentTarget = _isVerticalAnimationActive ? LastVerticalLocation : VerticalOffset;
+                    bool mustFinishActiveAnimation = _isVerticalAnimationActive && disableAnimation;
+
+                    // Keep an already-running animation when its destination is unchanged.
+                    if (target != currentTarget || mustFinishActiveAnimation)
                     {
-                        LastVerticalLocation = target;
-                        AnimateScroll(target, Orientation.Vertical, 1);
-                    }
-                    else
-                    {
-                        Scroll(target, Orientation.Vertical);
+                        if (animate)
+                        {
+                            LastVerticalLocation = target;
+                            AnimateScroll(target, Orientation.Vertical, 1);
+                        }
+                        else
+                        {
+                            Scroll(target, Orientation.Vertical);
+                        }
                     }
                 }
             }
 
+            // Preserve the existing API contract: valid ChangeView requests return true.
             return true;
         }
 
@@ -345,7 +371,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
             double durationScale = Math.Max(0.2, Math.Min(1, scale));
             var animation = new DoubleAnimation
             {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                EasingFunction = s_scrollEasingFunction,
                 Duration = TimeSpan.FromMilliseconds(400 * durationScale)
             };
 
