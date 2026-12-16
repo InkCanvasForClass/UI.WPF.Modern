@@ -402,7 +402,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
             }
         }
 
-        private void OnVerticalScrollAnimationCompleted(object sender, EventArgs e)
+        private void OnVerticalScrollAnimationCompleted(object? sender, EventArgs e)
         {
             if (sender is DoubleAnimation animation)
             {
@@ -410,7 +410,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
             }
         }
 
-        private void OnHorizontalScrollAnimationCompleted(object sender, EventArgs e)
+        private void OnHorizontalScrollAnimationCompleted(object? sender, EventArgs e)
         {
             if (sender is DoubleAnimation animation)
             {
