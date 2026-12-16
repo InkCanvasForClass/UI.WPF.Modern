@@ -19,8 +19,6 @@ namespace iNKORE.UI.WPF.Modern.Controls
         private bool _isHorizontalAnimationActive;
         private DoubleAnimation _verticalScrollAnimation;
         private DoubleAnimation _horizontalScrollAnimation;
-        private readonly EventHandler _verticalScrollAnimationCompletedHandler;
-        private readonly EventHandler _horizontalScrollAnimationCompletedHandler;
         private readonly Action _applyPendingWheelTargetsAction;
         private DispatcherOperation? _pendingWheelOperation;
         private double? _pendingVerticalWheelTarget;
@@ -40,8 +38,6 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         public ScrollViewerEx()
         {
-            _verticalScrollAnimationCompletedHandler = OnVerticalScrollAnimationCompleted;
-            _horizontalScrollAnimationCompletedHandler = OnHorizontalScrollAnimationCompleted;
             _applyPendingWheelTargetsAction = ApplyPendingWheelTargets;
             Loaded += OnLoaded;
             var valueSource = DependencyPropertyHelper.GetValueSource(this, AutoPanningMode.IsEnabledProperty).BaseValueSource;
@@ -466,7 +462,9 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 animation.To = Math.Max(0, Math.Min(ScrollableHeight, targetOffset));
                 _verticalScrollAnimation = animation;
                 _isVerticalAnimationActive = true;
-                animation.Completed += _verticalScrollAnimationCompletedHandler;
+                // Capture the exact timeline: a superseded animation may still raise Completed.
+                // A shared handler could otherwise complete the newer animation prematurely.
+                animation.Completed += (_, _) => CompleteVerticalScrollAnimation(animation);
                 UpdateAnimationState();
                 BeginAnimation(ScrollViewerBehavior.VerticalOffsetProperty, animation);
             }
@@ -476,27 +474,10 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 animation.To = Math.Max(0, Math.Min(ScrollableWidth, targetOffset));
                 _horizontalScrollAnimation = animation;
                 _isHorizontalAnimationActive = true;
-                animation.Completed += _horizontalScrollAnimationCompletedHandler;
+                // Capture the exact timeline so stale completion notifications are ignored.
+                animation.Completed += (_, _) => CompleteHorizontalScrollAnimation(animation);
                 UpdateAnimationState();
                 BeginAnimation(ScrollViewerBehavior.HorizontalOffsetProperty, animation);
-            }
-        }
-
-        private void OnVerticalScrollAnimationCompleted(object sender, EventArgs e)
-        {
-            // WPF may raise Timeline.Completed with its generated Clock as sender.
-            // The cached handler is axis-specific, so complete the current vertical clock.
-            if (_verticalScrollAnimation is DoubleAnimation animation)
-            {
-                CompleteVerticalScrollAnimation(animation);
-            }
-        }
-
-        private void OnHorizontalScrollAnimationCompleted(object sender, EventArgs e)
-        {
-            if (_horizontalScrollAnimation is DoubleAnimation animation)
-            {
-                CompleteHorizontalScrollAnimation(animation);
             }
         }
 
