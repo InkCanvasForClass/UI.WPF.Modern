@@ -888,22 +888,26 @@ public sealed class ThemeAndControlSmokeTests
 
     private static void InvokeProvider(object provider, string methodName, params object?[] arguments)
     {
-        var method = provider.GetType().GetMethod(
-            methodName,
-            System.Reflection.BindingFlags.Instance |
-            System.Reflection.BindingFlags.Public |
-            System.Reflection.BindingFlags.NonPublic);
+        var method = provider.GetType().GetMethods(
+                System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.Public |
+                System.Reflection.BindingFlags.NonPublic)
+            .SingleOrDefault(candidate =>
+                candidate.Name == methodName &&
+                candidate.GetParameters().Length == arguments.Length);
         Assert.NotNull(method);
         method!.Invoke(provider, arguments);
     }
 
     private static T InvokeProvider<T>(object provider, string methodName, params object?[] arguments)
     {
-        var method = provider.GetType().GetMethod(
-            methodName,
-            System.Reflection.BindingFlags.Instance |
-            System.Reflection.BindingFlags.Public |
-            System.Reflection.BindingFlags.NonPublic);
+        var method = provider.GetType().GetMethods(
+                System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.Public |
+                System.Reflection.BindingFlags.NonPublic)
+            .SingleOrDefault(candidate =>
+                candidate.Name == methodName &&
+                candidate.GetParameters().Length == arguments.Length);
         Assert.NotNull(method);
         return (T)method!.Invoke(provider, arguments)!;
     }
