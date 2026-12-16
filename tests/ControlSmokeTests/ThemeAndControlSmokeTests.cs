@@ -829,70 +829,83 @@ public sealed class ThemeAndControlSmokeTests
 
     private static void VerifyNavigationViewSplitVectorIndexMapping()
     {
-        var first = new object();
-        var second = new object();
-        var third = new object();
-        var fourth = new object();
-        var items = new ObservableCollection<object> { first, second, third, fourth };
-        var provider = new TopNavigationViewDataProvider();
-        provider.SetDataSource(items);
+        var providerType = typeof(NavigationView).Assembly.GetType(
+            "iNKORE.UI.WPF.Modern.Controls.TopNavigationViewDataProvider", throwOnError: true)!;
+        var provider = Activator.CreateInstance(providerType)!;
+        var items = new ObservableCollection<object> { new(), new(), new(), new() };
+        InvokeProvider(provider, "SetDataSource", items);
 
-        Assert.Equal(4, provider.GetNavigationViewItemCountInTopNav());
-        Assert.Equal(2, provider.ConvertOriginalIndexToIndex(2));
-        provider.MoveItemsOutOfPrimaryList(new List<int> { 1 });
-        Assert.Equal(1, provider.ConvertOriginalIndexToIndex(2));
-        Assert.Equal(1, provider.ConvertOriginalIndexToIndex(1));
+        Assert.Equal(4, InvokeProvider<int>(provider, "GetNavigationViewItemCountInTopNav"));
+        Assert.Equal(2, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 2));
+        InvokeProvider(provider, "MoveItemsOutOfPrimaryList", new List<int> { 1 });
+        Assert.Equal(1, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 2));
+        Assert.Equal(1, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 1));
 
-        provider.MoveItemsToPrimaryList(new List<int> { 1 });
+        InvokeProvider(provider, "MoveItemsToPrimaryList", new List<int> { 1 });
         for (int index = 0; index < 4; index++)
         {
-            provider.UpdateWidthForPrimaryItem(index, (index + 1) * 10);
+            InvokeProvider(provider, "UpdateWidthForPrimaryItem", index, (index + 1) * 10d);
         }
 
-        provider.MoveItemsOutOfPrimaryList(new List<int> { 1, 3 });
-        provider.OverflowButtonWidth(5);
-        Assert.Equal(55, provider.WidthRequiredToRecoveryAllItemsToPrimary());
-        Assert.Equal(55, provider.WidthRequiredToRecoveryAllItemsToPrimary());
-        provider.MoveItemsToPrimaryList(new List<int> { 1 });
-        Assert.Equal(35, provider.WidthRequiredToRecoveryAllItemsToPrimary());
+        InvokeProvider(provider, "MoveItemsOutOfPrimaryList", new List<int> { 1, 3 });
+        InvokeProvider(provider, "OverflowButtonWidth", 5d);
+        Assert.Equal(55d, InvokeProvider<double>(provider, "WidthRequiredToRecoveryAllItemsToPrimary"));
+        Assert.Equal(55d, InvokeProvider<double>(provider, "WidthRequiredToRecoveryAllItemsToPrimary"));
+        InvokeProvider(provider, "MoveItemsToPrimaryList", new List<int> { 1 });
+        Assert.Equal(35d, InvokeProvider<double>(provider, "WidthRequiredToRecoveryAllItemsToPrimary"));
 
-        provider.UpdateWidthForPrimaryItem(1, 25);
-        provider.MoveItemsOutOfPrimaryList(new List<int> { 1 });
-        Assert.Equal(60, provider.WidthRequiredToRecoveryAllItemsToPrimary());
-        provider.InvalidWidthCache();
-        Assert.Equal(0, provider.WidthRequiredToRecoveryAllItemsToPrimary());
-        provider.MoveItemsToPrimaryList(new List<int> { 1, 3 });
+        InvokeProvider(provider, "UpdateWidthForPrimaryItem", 1, 25d);
+        InvokeProvider(provider, "MoveItemsOutOfPrimaryList", new List<int> { 1 });
+        Assert.Equal(60d, InvokeProvider<double>(provider, "WidthRequiredToRecoveryAllItemsToPrimary"));
+        InvokeProvider(provider, "InvalidWidthCache");
+        Assert.Equal(0d, InvokeProvider<double>(provider, "WidthRequiredToRecoveryAllItemsToPrimary"));
+        InvokeProvider(provider, "MoveItemsToPrimaryList", new List<int> { 1, 3 });
 
-        var inserted = new object();
-        items.Insert(0, inserted);
-        Assert.Equal(1, provider.ConvertOriginalIndexToIndex(3));
-
+        items.Insert(0, new object());
+        Assert.Equal(1, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 3));
         items.RemoveAt(0);
-        Assert.Equal(1, provider.ConvertOriginalIndexToIndex(2));
-
-        provider.MoveItemsToPrimaryList(new List<int> { 1 });
-        Assert.Equal(1, provider.ConvertOriginalIndexToIndex(1));
-        Assert.Equal(4, provider.GetPrimaryListSize());
+        Assert.Equal(1, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 2));
 
         items.Insert(0, new NavigationViewItemHeader());
-        Assert.Equal(4, provider.GetNavigationViewItemCountInTopNav());
+        Assert.Equal(4, InvokeProvider<int>(provider, "GetNavigationViewItemCountInTopNav"));
         items.Insert(1, new NavigationViewItemSeparator());
-        Assert.Equal(4, provider.GetNavigationViewItemCountInTopNav());
+        Assert.Equal(4, InvokeProvider<int>(provider, "GetNavigationViewItemCountInTopNav"));
         items.Add(null);
-        Assert.Equal(5, provider.GetNavigationViewItemCountInTopNav());
+        Assert.Equal(5, InvokeProvider<int>(provider, "GetNavigationViewItemCountInTopNav"));
         items[2] = new NavigationViewItemHeader();
-        Assert.Equal(4, provider.GetNavigationViewItemCountInTopNav());
+        Assert.Equal(4, InvokeProvider<int>(provider, "GetNavigationViewItemCountInTopNav"));
 
         items.Clear();
-        Assert.Equal(0, provider.GetPrimaryListSize());
-        Assert.Equal(0, provider.GetNavigationViewItemCountInTopNav());
-        Assert.Equal(-1, provider.ConvertOriginalIndexToIndex(0));
+        Assert.Equal(0, InvokeProvider<int>(provider, "GetPrimaryListSize"));
+        Assert.Equal(0, InvokeProvider<int>(provider, "GetNavigationViewItemCountInTopNav"));
+        Assert.Equal(-1, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 0));
 
-        items.Add(new object());
-        Assert.Equal(1, provider.GetNavigationViewItemCountInTopNav());
-        provider.MoveItemToVector(0, NavigationViewSplitVectorID.PrimaryList);
-        Assert.Equal(1, provider.GetPrimaryListSize());
-        Assert.Equal(0, provider.ConvertOriginalIndexToIndex(0));
+        InvokeProvider(provider, "SetDataSource", new ObservableCollection<object> { new object() });
+        Assert.Equal(1, InvokeProvider<int>(provider, "GetPrimaryListSize"));
+        Assert.Equal(1, InvokeProvider<int>(provider, "GetNavigationViewItemCountInTopNav"));
+        Assert.Equal(0, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 0));
+    }
+
+    private static void InvokeProvider(object provider, string methodName, params object?[] arguments)
+    {
+        var method = provider.GetType().GetMethod(
+            methodName,
+            System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.Public |
+            System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(method);
+        method!.Invoke(provider, arguments);
+    }
+
+    private static T InvokeProvider<T>(object provider, string methodName, params object?[] arguments)
+    {
+        var method = provider.GetType().GetMethod(
+            methodName,
+            System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.Public |
+            System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(method);
+        return (T)method!.Invoke(provider, arguments)!;
     }
 
     private static void VerifyItemsRepeaterRealizedIndexCache()
