@@ -29,6 +29,7 @@ public sealed class ThemeAndControlSmokeTests
             var failures = new List<string>();
             RunScenario("Theme/control loading", VerifyThemeResourcesAndControls, failures);
             RunScenario("Nested scroll boundary", VerifyWheelAtBoundaryBubblesWithoutStickingAnimation, failures);
+            RunScenario("ScrollViewer content viewport cell", VerifyScrollViewerPresenterUsesViewportCell, failures);
             RunScenario("ListView virtualization defaults", VerifyListViewStyleEnablesVirtualizationByDefault, failures);
             RunScenario("ListView virtualization with header/footer", VerifyListViewVirtualizationWithHeaderAndFooter, failures);
             RunScenario("GridView ListView virtualization", VerifyGridViewStyleKeepsListVirtualized, failures);
@@ -189,6 +190,38 @@ public sealed class ThemeAndControlSmokeTests
             "A wheel event that produces no movement must not leave the viewer in the animating state.");
     }
 
+
+    private static void VerifyScrollViewerPresenterUsesViewportCell()
+    {
+        var viewer = new ScrollViewerEx
+        {
+            Width = 320,
+            Height = 220,
+            CanContentScroll = true,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = new Border { Width = 640, Height = 1200 }
+        };
+
+        var window = ShowInWindow(viewer, 360, 260);
+        try
+        {
+            var presenter = Assert.IsAssignableFrom<ScrollContentPresenter>(
+                FindVisualDescendant<ScrollContentPresenter>(viewer));
+            Assert.True(presenter.CanContentScroll);
+            Assert.Equal(0, Grid.GetRow(presenter));
+            Assert.Equal(0, Grid.GetColumn(presenter));
+            Assert.Equal(1, Grid.GetRowSpan(presenter));
+            Assert.Equal(1, Grid.GetColumnSpan(presenter));
+            Assert.True(viewer.ScrollableHeight > 0);
+            Assert.True(viewer.ScrollableWidth > 0);
+        }
+        finally
+        {
+            window.Close();
+            PumpDispatcher(Application.Current.Dispatcher, 50);
+        }
+    }
 
     private static void VerifyListViewStyleEnablesVirtualizationByDefault()
     {
