@@ -862,10 +862,12 @@ public sealed class ThemeAndControlSmokeTests
         Assert.Equal(0d, InvokeProvider<double>(provider, "WidthRequiredToRecoveryAllItemsToPrimary"));
         InvokeProvider(provider, "MoveItemsToPrimaryList", new List<int> { 1, 3 });
 
+        // New raw items start in NotInitialized and are not part of the primary split vector
+        // until NavigationView explicitly moves them there. Existing item positions stay at 2.
         items.Insert(0, new object());
-        AssertProviderIndex(provider, 3, 1, "after inserting at raw index zero");
+        AssertProviderIndex(provider, 3, 2, "after inserting an uninitialized raw item at index zero");
         items.RemoveAt(0);
-        AssertProviderIndex(provider, 2, 1, "after removing raw index zero");
+        AssertProviderIndex(provider, 2, 2, "after removing the uninitialized raw item");
 
         items.Insert(0, new NavigationViewItemHeader());
         Assert.Equal(4, InvokeProvider<int>(provider, "GetNavigationViewItemCountInTopNav"));
