@@ -43,45 +43,41 @@
                         BorderThickness="{TemplateBinding BorderThickness}"
                         CornerRadius="{TemplateBinding chelper:ControlHelper.CornerRadius}"
                         SnapsToDevicePixels="true">
-                        <Grid>
-                            <Grid x:Name="PressedBackgroundGrid">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="0.5*" />
-                                    <RowDefinition Height="*" />
-                                    <RowDefinition Height="0.5*" />
-                                </Grid.RowDefinitions>
-                                <Rectangle
-                                    x:Name="PressedBackground"
-                                    Grid.Row="1"
-                                    Width="3.5"
-                                    HorizontalAlignment="Left"
-                                    VerticalAlignment="Stretch"
-                                    Fill="{DynamicResource ListViewItemSelectionIndicatorBrush}"
-                                    Opacity="0"
-                                    RadiusX="{Binding Value, Source={StaticResource ListViewItemSelectionIndicatorCornerRadiusProxy}, Converter={StaticResource TopLeftCornerRadiusDoubleValueConverter}}"
-                                    RadiusY="{Binding Value, Source={StaticResource ListViewItemSelectionIndicatorCornerRadiusProxy}, Converter={StaticResource BottomRightCornerRadiusDoubleValueConverter}}"
-                                    RenderTransformOrigin="0.5,0.5">
-                                    <Rectangle.RenderTransform>
-                                        <ScaleTransform x:Name="PillTransform" ScaleY="1" />
-                                    </Rectangle.RenderTransform>
-                                </Rectangle>
-                            </Grid>
-                            <Grid
-                                x:Name="ContentPresenterGrid"
-                                Margin="0,0,0,0"
-                                Background="Transparent">
-                                <Grid.RenderTransform>
+                        <Grid Background="Transparent">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="0.5*" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="0.5*" />
+                            </Grid.RowDefinitions>
+                            <Rectangle
+                                x:Name="PressedBackground"
+                                Grid.Row="1"
+                                Width="3.5"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Stretch"
+                                Fill="{DynamicResource ListViewItemSelectionIndicatorBrush}"
+                                Opacity="0"
+                                RadiusX="{Binding Value, Source={StaticResource ListViewItemSelectionIndicatorCornerRadiusProxy}, Converter={StaticResource TopLeftCornerRadiusDoubleValueConverter}}"
+                                RadiusY="{Binding Value, Source={StaticResource ListViewItemSelectionIndicatorCornerRadiusProxy}, Converter={StaticResource BottomRightCornerRadiusDoubleValueConverter}}"
+                                RenderTransformOrigin="0.5,0.5">
+                                <Rectangle.RenderTransform>
+                                    <ScaleTransform x:Name="PillTransform" ScaleY="1" />
+                                </Rectangle.RenderTransform>
+                            </Rectangle>
+                            <local:ContentPresenterEx
+                                x:Name="ContentPresenter"
+                                Grid.RowSpan="3"
+                                Margin="{TemplateBinding Padding}"
+                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
+                                <local:ContentPresenterEx.RenderTransform>
                                     <TranslateTransform x:Name="ContentPresenterTranslateTransform" />
-                                </Grid.RenderTransform>
-                                <local:ContentPresenterEx
-                                    x:Name="ContentPresenter"
-                                    Margin="{TemplateBinding Padding}"
-                                    HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                    SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
-                            </Grid>
+                                </local:ContentPresenterEx.RenderTransform>
+                            </local:ContentPresenterEx>
                             <Border
                                 x:Name="MultiSelectSquare"
+                                Grid.RowSpan="3"
                                 Width="{DynamicResource CheckBoxSize}"
                                 Height="{DynamicResource CheckBoxSize}"
                                 Margin="12,0,0,0"
@@ -177,7 +173,7 @@
                                             <DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" />
                                             <DiscreteObjectKeyFrame KeyTime="0:0:0.333" Value="{x:Static Visibility.Collapsed}" />
                                         </ObjectAnimationUsingKeyFrames>
-                                        <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PressedBackgroundGrid" Storyboard.TargetProperty="Visibility">
+                                        <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PressedBackground" Storyboard.TargetProperty="Visibility">
                                             <DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" />
                                         </ObjectAnimationUsingKeyFrames>
                                     </Storyboard>
@@ -211,10 +207,10 @@
                                         <ObjectAnimationUsingKeyFrames Storyboard.TargetName="MultiSelectCheck" Storyboard.TargetProperty="Visibility">
                                             <DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" />
                                         </ObjectAnimationUsingKeyFrames>
-                                        <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PressedBackgroundGrid" Storyboard.TargetProperty="Visibility">
+                                        <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PressedBackground" Storyboard.TargetProperty="Visibility">
                                             <DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Collapsed}" />
                                         </ObjectAnimationUsingKeyFrames>
-                                        <ThicknessAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenterGrid" Storyboard.TargetProperty="Margin">
+                                        <ThicknessAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Margin">
                                             <DiscreteThicknessKeyFrame KeyTime="0" Value="32,0,0,0" />
                                         </ThicknessAnimationUsingKeyFrames>
                                     </Storyboard>
@@ -326,20 +322,20 @@
             BorderBrush="{TemplateBinding BorderBrush}"
             BorderThickness="{TemplateBinding BorderThickness}"
             SnapsToDevicePixels="true">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+            <DockPanel LastChildFill="True">
                 <ContentPresenter
-                    Grid.Row="0"
+                    DockPanel.Dock="Top"
                     HorizontalAlignment="Stretch"
                     VerticalAlignment="Stretch"
                     Content="{TemplateBinding chelper:ListViewHelper.Header}"
                     ContentTemplate="{TemplateBinding chelper:ListViewHelper.HeaderTemplate}" />
+                <ContentPresenter
+                    DockPanel.Dock="Bottom"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Stretch"
+                    Content="{TemplateBinding chelper:ListViewHelper.Footer}"
+                    ContentTemplate="{TemplateBinding chelper:ListViewHelper.FooterTemplate}" />
                 <local:ScrollViewerEx
-                    Grid.Row="1"
                     Padding="{TemplateBinding Padding}"
                     CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}"
                     chelper:ScrollViewerHelper.AutoHideScrollBars="{TemplateBinding chelper:ScrollViewerHelper.AutoHideScrollBars}"
@@ -351,13 +347,7 @@
                     Style="{DynamicResource {x:Static GridView.GridViewScrollViewerStyleKey}}">
                     <ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
                 </local:ScrollViewerEx>
-                <ContentPresenter
-                    Grid.Row="2"
-                    HorizontalAlignment="Stretch"
-                    VerticalAlignment="Stretch"
-                    Content="{TemplateBinding chelper:ListViewHelper.Footer}"
-                    ContentTemplate="{TemplateBinding chelper:ListViewHelper.FooterTemplate}" />
-            </Grid>
+            </DockPanel>
         </Border>
     </ControlTemplate>
 
@@ -383,20 +373,20 @@
                         BorderBrush="{TemplateBinding BorderBrush}"
                         BorderThickness="{TemplateBinding BorderThickness}"
                         SnapsToDevicePixels="true">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
+                        <DockPanel LastChildFill="True">
                             <ContentPresenter
-                                Grid.Row="0"
+                                DockPanel.Dock="Top"
                                 HorizontalAlignment="Stretch"
                                 VerticalAlignment="Stretch"
                                 Content="{TemplateBinding chelper:ListViewHelper.Header}"
                                 ContentTemplate="{TemplateBinding chelper:ListViewHelper.HeaderTemplate}" />
+                            <ContentPresenter
+                                DockPanel.Dock="Bottom"
+                                HorizontalAlignment="Stretch"
+                                VerticalAlignment="Stretch"
+                                Content="{TemplateBinding chelper:ListViewHelper.Footer}"
+                                ContentTemplate="{TemplateBinding chelper:ListViewHelper.FooterTemplate}" />
                             <local:ScrollViewerEx
-                                Grid.Row="1"
                                 Padding="{TemplateBinding Padding}"
                                 CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}"
                                 chelper:ScrollViewerHelper.AutoHideScrollBars="{TemplateBinding chelper:ScrollViewerHelper.AutoHideScrollBars}"
@@ -407,13 +397,7 @@
                                 VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
                                 <ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
                             </local:ScrollViewerEx>
-                            <ContentPresenter
-                                Grid.Row="2"
-                                HorizontalAlignment="Stretch"
-                                VerticalAlignment="Stretch"
-                                Content="{TemplateBinding chelper:ListViewHelper.Footer}"
-                                ContentTemplate="{TemplateBinding chelper:ListViewHelper.FooterTemplate}" />
-                        </Grid>
+                        </DockPanel>
                     </Border>
                 </ControlTemplate>
             </Setter.Value>
