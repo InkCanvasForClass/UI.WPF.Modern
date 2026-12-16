@@ -42,6 +42,7 @@ public sealed class ThemeAndControlSmokeTests
             RunScenario("DataGrid row/column virtualization", VerifyDataGridRowAndColumnVirtualization, failures);
             RunScenario("ItemsRepeater realized-index cache and collection changes", VerifyItemsRepeaterRealizedIndexCache, failures);
             RunScenario("RecyclePool owner-aware lookup order", VerifyRecyclePoolOwnerAwareLookup, failures);
+            RunScenario("NavigationView split-vector index mapping", VerifyNavigationViewSplitVectorIndexMapping, failures);
             RunScenario("ListView runtime elapsed time and memory", VerifyListViewRuntimePerformanceDiagnostics, failures);
 
             Assert.True(failures.Count == 0,
@@ -824,6 +825,41 @@ public sealed class ThemeAndControlSmokeTests
 
         // If neither owner nor ownerless entries exist, retain the previous last-item fallback.
         Assert.Same(fallbackLatest, pool.TryGetElement("fallback-key", ownerB));
+    }
+
+    private static void VerifyNavigationViewSplitVectorIndexMapping()
+    {
+        var first = new object();
+        var second = new object();
+        var third = new object();
+        var fourth = new object();
+        var items = new ObservableCollection<object> { first, second, third, fourth };
+        var provider = new TopNavigationViewDataProvider();
+        provider.SetDataSource(items);
+
+        Assert.Equal(2, provider.ConvertOriginalIndexToIndex(2));
+        provider.MoveItemsOutOfPrimaryList(new List<int> { 1 });
+        Assert.Equal(1, provider.ConvertOriginalIndexToIndex(2));
+        Assert.Equal(1, provider.ConvertOriginalIndexToIndex(1));
+
+        var inserted = new object();
+        items.Insert(0, inserted);
+        Assert.Equal(2, provider.ConvertOriginalIndexToIndex(3));
+
+        items.RemoveAt(0);
+        Assert.Equal(2, provider.ConvertOriginalIndexToIndex(2));
+
+        provider.MoveItemsToPrimaryList(new List<int> { 1 });
+        Assert.Equal(1, provider.ConvertOriginalIndexToIndex(1));
+        Assert.Equal(4, provider.GetPrimaryListSize());
+
+        items.Clear();
+        Assert.Equal(0, provider.GetPrimaryListSize());
+        Assert.Equal(-1, provider.ConvertOriginalIndexToIndex(0));
+
+        items.Add(new object());
+        Assert.Equal(1, provider.GetPrimaryListSize());
+        Assert.Equal(0, provider.ConvertOriginalIndexToIndex(0));
     }
 
     private static void VerifyItemsRepeaterRealizedIndexCache()
