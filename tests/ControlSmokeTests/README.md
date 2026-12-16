@@ -11,3 +11,5 @@ dotnet test tests/ControlSmokeTests/ControlSmokeTests.csproj -c Release
 ```
 
 The inventory deliberately discovers controls from the assemblies instead of maintaining only a manually curated list. Controls that require constructor arguments are not covered by this smoke test and should receive dedicated scenario tests.
+
+The ListView runtime diagnostic warms both styles, collects three measured samples in alternating order, and reports median elapsed time plus UI-thread allocations, retained managed heap delta, working-set delta, and realized containers. It uses a fixed 5,000-item data source and enforces a 64-container virtualization budget; timing and memory values are diagnostic, not machine-specific pass/fail thresholds.
