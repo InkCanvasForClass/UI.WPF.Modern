@@ -435,6 +435,7 @@ public sealed class ThemeAndControlSmokeTests
             var start = viewer.VerticalOffset;
             RaiseMouseWheel(viewer, -120);
             RaiseMouseWheel(viewer, -120);
+            PumpDispatcher(viewer.Dispatcher, 20);
             Assert.True(ScrollViewerBehavior.GetIsAnimating(viewer),
                 "Animated wheel input should expose its in-progress state.");
 
@@ -447,6 +448,7 @@ public sealed class ThemeAndControlSmokeTests
 
             double disableDuringAnimationStart = viewer.VerticalOffset;
             RaiseMouseWheel(viewer, -120);
+            PumpDispatcher(viewer.Dispatcher, 20);
             Assert.True(ScrollViewerBehavior.GetIsAnimating(viewer),
                 "The viewer should be animating before the local setting is disabled.");
             viewer.IsScrollAnimationEnabled = false;
@@ -461,6 +463,7 @@ public sealed class ThemeAndControlSmokeTests
                 ScrollViewerEx.IsGlobalScrollAnimationEnabled = true;
                 double globalAnimationStart = viewer.VerticalOffset;
                 RaiseMouseWheel(viewer, -120);
+                PumpDispatcher(viewer.Dispatcher, 20);
                 Assert.True(ScrollViewerBehavior.GetIsAnimating(viewer),
                     "The process-wide setting should permit animation when enabled.");
 
