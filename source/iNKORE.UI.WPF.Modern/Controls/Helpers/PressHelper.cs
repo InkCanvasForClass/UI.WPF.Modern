@@ -28,16 +28,16 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
             var element = (UIElement)d;
             if ((bool)e.NewValue)
             {
-                element.MouseLeftButtonDown += OnMouseLeftButtonDown;
-                element.MouseLeftButtonUp += OnMouseLeftButtonUp;
+                element.PreviewMouseLeftButtonDown += OnMouseLeftButtonDown;
+                element.PreviewMouseLeftButtonUp += OnMouseLeftButtonUp;
                 element.MouseEnter += OnMouseEnter;
                 element.MouseLeave += OnMouseLeave;
                 UpdateIsPressed(element);
             }
             else
             {
-                element.MouseLeftButtonDown -= OnMouseLeftButtonDown;
-                element.MouseLeftButtonUp -= OnMouseLeftButtonUp;
+                element.PreviewMouseLeftButtonDown -= OnMouseLeftButtonDown;
+                element.PreviewMouseLeftButtonUp -= OnMouseLeftButtonUp;
                 element.MouseEnter -= OnMouseEnter;
                 element.MouseLeave -= OnMouseLeave;
                 element.ClearValue(IsPressedPropertyKey);
