@@ -44,11 +44,10 @@
                     </ListView.Style>
                     <ListView.ItemTemplate>
                         <DataTemplate>
-                            <Grid Margin="4">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="90"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding Id}" />
-                                <TextBlock Grid.Column="1" Text="{Binding Description}" />
-                            </Grid>
+                            <StackPanel Orientation="Horizontal" Margin="4">
+                                <TextBlock Width="90" Text="{Binding Id}" />
+                                <TextBlock Text="{Binding Description}" />
+                            </StackPanel>
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
@@ -62,11 +61,10 @@
                           VirtualizingPanel.VirtualizationMode="Recycling">
                     <ListView.ItemTemplate>
                         <DataTemplate>
-                            <Grid Margin="4">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="90"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding Id}" />
-                                <TextBlock Grid.Column="1" Text="{Binding Description}" />
-                            </Grid>
+                            <StackPanel Orientation="Horizontal" Margin="4">
+                                <TextBlock Width="90" Text="{Binding Id}" />
+                                <TextBlock Text="{Binding Description}" />
+                            </StackPanel>
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
