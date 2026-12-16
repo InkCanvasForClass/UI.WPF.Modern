@@ -387,6 +387,23 @@ namespace iNKORE.UI.WPF.Modern.Controls
             return count;
         }
 
+        private static int CountNavigationViewItems(ItemsSourceView items)
+        {
+            int count = 0;
+            if (items != null)
+            {
+                for (int i = 0; i < items.Count; i++)
+                {
+                    if (IsContainerNavigationViewItem(items.GetAt(i)))
+                    {
+                        count++;
+                    }
+                }
+            }
+
+            return count;
+        }
+
         private bool IsContainerNavigationViewHeader(int index)
         {
             bool isContainerNavigationViewHeader = false;
