@@ -9,9 +9,6 @@ namespace iNKORE.UI.WPF.Modern.Controls.Primitives
     /// </summary>
     public class DataGridCellPresenter : ContentPresenter
     {
-        /// <summary>
-        /// Initializes a new instance of the DataGridCellPresenter class.
-        /// </summary>
         #region Background
 
         public static readonly DependencyProperty BackgroundProperty =
