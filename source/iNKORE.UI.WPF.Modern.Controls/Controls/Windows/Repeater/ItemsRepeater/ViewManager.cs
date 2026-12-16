@@ -474,6 +474,9 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 var cachedInfo = ItemsRepeater.TryGetVirtualizationInfo(cachedElement);
                 if (cachedInfo != null && cachedInfo.IsHeldByLayout && cachedInfo.Index == index)
                 {
+                    // Keep the same range bookkeeping performed by the original child scan.
+                    m_firstRealizedElementIndexHeldByLayout = Math.Min(m_firstRealizedElementIndexHeldByLayout, index);
+                    m_lastRealizedElementIndexHeldByLayout = Math.Max(m_lastRealizedElementIndexHeldByLayout, index);
                     return cachedElement;
                 }
             }
