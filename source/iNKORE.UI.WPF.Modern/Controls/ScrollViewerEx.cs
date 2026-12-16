@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 
 namespace iNKORE.UI.WPF.Modern.Controls
 {
@@ -20,6 +21,9 @@ namespace iNKORE.UI.WPF.Modern.Controls
         private DoubleAnimation _horizontalScrollAnimation;
         private readonly EventHandler _verticalScrollAnimationCompletedHandler;
         private readonly EventHandler _horizontalScrollAnimationCompletedHandler;
+        private DispatcherOperation? _pendingWheelOperation;
+        private double? _pendingVerticalWheelTarget;
+        private double? _pendingHorizontalWheelTarget;
         private static bool s_isGlobalScrollAnimationEnabled = true;
 
         // CubicEase is immutable after freezing and can be shared by every scroll animation.
@@ -166,7 +170,9 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 return;
             }
 
-            ((ScrollViewerEx)d).FinishActiveAnimations();
+            var viewer = (ScrollViewerEx)d;
+            viewer.FlushPendingWheelTargets();
+            viewer.FinishActiveAnimations();
         }
 
         public bool IsScrollAnimationEnabled
@@ -229,8 +235,8 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
             double scrollableExtent = isVertical ? ScrollableHeight : ScrollableWidth;
             double currentTarget = isVertical
-                ? (_isVerticalAnimationActive ? LastVerticalLocation : VerticalOffset)
-                : (_isHorizontalAnimationActive ? LastHorizontalLocation : HorizontalOffset);
+                ? (_pendingVerticalWheelTarget ?? (_isVerticalAnimationActive ? LastVerticalLocation : VerticalOffset))
+                : (_pendingHorizontalWheelTarget ?? (_isHorizontalAnimationActive ? LastHorizontalLocation : HorizontalOffset));
             currentTarget = Math.Max(0, Math.Min(scrollableExtent, currentTarget));
 
             double newTarget = Math.Max(0, Math.Min(scrollableExtent, currentTarget - wheelChange));
@@ -243,24 +249,18 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
             e.Handled = true;
 
-            if (CanAnimateScroll)
+            // Coalesce wheel events delivered in the same dispatcher frame. This keeps a burst
+            // of input from repeatedly replacing the animation clock and allocating animations.
+            if (isVertical)
             {
-                if (isVertical)
-                {
-                    LastVerticalLocation = newTarget;
-                }
-                else
-                {
-                    LastHorizontalLocation = newTarget;
-                }
-
-                double scale = Math.Abs((currentTarget - newTarget) / wheelChange);
-                AnimateScroll(newTarget, direction, scale);
+                _pendingVerticalWheelTarget = newTarget;
             }
             else
             {
-                Scroll(newTarget, direction);
+                _pendingHorizontalWheelTarget = newTarget;
             }
+
+            SchedulePendingWheelUpdate();
         }
 
         protected override void OnScrollChanged(ScrollChangedEventArgs e)
@@ -314,6 +314,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
         /// <returns><see langword="true"/> if the view is changed; otherwise, <see langword="false"/>.</returns>
         public bool ChangeView(double? horizontalOffset, double? verticalOffset, float? zoomFactor, bool disableAnimation)
         {
+            FlushPendingWheelTargets();
             bool animate = CanAnimateScroll && !disableAnimation;
 
             if (horizontalOffset.HasValue)
@@ -370,6 +371,83 @@ namespace iNKORE.UI.WPF.Modern.Controls
             return true;
         }
 
+        private void SchedulePendingWheelUpdate()
+        {
+            if (_pendingWheelOperation is null)
+            {
+                _pendingWheelOperation = Dispatcher.BeginInvoke(
+                    DispatcherPriority.Render,
+                    new Action(ApplyPendingWheelTargets));
+            }
+        }
+
+        private void FlushPendingWheelTargets()
+        {
+            var operation = _pendingWheelOperation;
+            _pendingWheelOperation = null;
+            if (operation?.Status == DispatcherOperationStatus.Pending)
+            {
+                operation.Abort();
+            }
+
+            ApplyPendingWheelTargets();
+        }
+
+        private void ApplyPendingWheelTargets()
+        {
+            _pendingWheelOperation = null;
+
+            double? verticalTarget = _pendingVerticalWheelTarget;
+            double? horizontalTarget = _pendingHorizontalWheelTarget;
+            _pendingVerticalWheelTarget = null;
+            _pendingHorizontalWheelTarget = null;
+
+            if (verticalTarget.HasValue)
+            {
+                ApplyWheelTarget(verticalTarget.Value, Orientation.Vertical);
+            }
+
+            if (horizontalTarget.HasValue)
+            {
+                ApplyWheelTarget(horizontalTarget.Value, Orientation.Horizontal);
+            }
+        }
+
+        private void ApplyWheelTarget(double targetOffset, Orientation direction)
+        {
+            bool isVertical = direction == Orientation.Vertical;
+            double extent = isVertical ? ScrollableHeight : ScrollableWidth;
+            targetOffset = Math.Max(0, Math.Min(extent, targetOffset));
+
+            double currentTarget = isVertical
+                ? (_isVerticalAnimationActive ? LastVerticalLocation : VerticalOffset)
+                : (_isHorizontalAnimationActive ? LastHorizontalLocation : HorizontalOffset);
+            if (targetOffset == currentTarget)
+            {
+                return;
+            }
+
+            if (CanAnimateScroll)
+            {
+                if (isVertical)
+                {
+                    LastVerticalLocation = targetOffset;
+                }
+                else
+                {
+                    LastHorizontalLocation = targetOffset;
+                }
+
+                double distance = Math.Abs(currentTarget - targetOffset);
+                double scale = Math.Max(0.2, Math.Min(1, distance / Math.Max(1, WheelSensitivity * 120)));
+                AnimateScroll(targetOffset, direction, scale);
+            }
+            else
+            {
+                Scroll(targetOffset, direction);
+            }
+        }
+
         private void AnimateScroll(double targetOffset, Orientation direction, double scale)
         {
             double durationScale = Math.Max(0.2, Math.Min(1, scale));
@@ -404,9 +482,9 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         private void OnVerticalScrollAnimationCompleted(object? sender, EventArgs e)
         {
-            if (sender is Clock clock
-                && _verticalScrollAnimation is DoubleAnimation animation
-                && ReferenceEquals(clock.Timeline, animation))
+            if (_verticalScrollAnimation is DoubleAnimation animation
+                && (ReferenceEquals(sender, animation)
+                    || sender is Clock clock && ReferenceEquals(clock.Timeline, animation)))
             {
                 CompleteVerticalScrollAnimation(animation);
             }
@@ -414,9 +492,9 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         private void OnHorizontalScrollAnimationCompleted(object? sender, EventArgs e)
         {
-            if (sender is Clock clock
-                && _horizontalScrollAnimation is DoubleAnimation animation
-                && ReferenceEquals(clock.Timeline, animation))
+            if (_horizontalScrollAnimation is DoubleAnimation animation
+                && (ReferenceEquals(sender, animation)
+                    || sender is Clock clock && ReferenceEquals(clock.Timeline, animation)))
             {
                 CompleteHorizontalScrollAnimation(animation);
             }
