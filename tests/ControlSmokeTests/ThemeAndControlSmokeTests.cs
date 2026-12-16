@@ -41,6 +41,7 @@ public sealed class ThemeAndControlSmokeTests
             RunScenario("Duplicate ChangeView destination", VerifyDuplicateChangeViewDoesNotRestartAnimation, failures);
             RunScenario("DataGrid row/column virtualization", VerifyDataGridRowAndColumnVirtualization, failures);
             RunScenario("ItemsRepeater realized-index cache and collection changes", VerifyItemsRepeaterRealizedIndexCache, failures);
+            RunScenario("RecyclePool owner-aware lookup order", VerifyRecyclePoolOwnerAwareLookup, failures);
             RunScenario("ListView runtime elapsed time and memory", VerifyListViewRuntimePerformanceDiagnostics, failures);
 
             Assert.True(failures.Count == 0,
@@ -791,6 +792,38 @@ public sealed class ThemeAndControlSmokeTests
             window.Close();
             PumpDispatcher(Application.Current.Dispatcher, 50);
         }
+    }
+
+    private static void VerifyRecyclePoolOwnerAwareLookup()
+    {
+        var pool = new RecyclePool();
+        var ownerA = new StackPanel();
+        var ownerB = new StackPanel();
+        var ownedByA = new TextBlock { Text = "owner A" };
+        var ownerless = new TextBlock { Text = "ownerless" };
+        var ownedByB = new TextBlock { Text = "owner B" };
+        ownerA.Children.Add(ownedByA);
+        ownerB.Children.Add(ownedByB);
+
+        pool.PutElement(ownedByA, "shared-key", ownerA);
+        pool.PutElement(ownerless, "shared-key");
+        pool.PutElement(ownedByB, "shared-key");
+
+        // Preserve the old List.FindIndex order: first matching owner OR ownerless item.
+        Assert.Same(ownedByA, pool.TryGetElement("shared-key", ownerA));
+        Assert.Same(ownerless, pool.TryGetElement("shared-key", ownerA));
+        Assert.Same(ownedByB, pool.TryGetElement("shared-key", ownerB));
+
+        var fallbackOwner = new StackPanel();
+        var fallbackOlder = new TextBlock { Text = "older fallback" };
+        var fallbackLatest = new TextBlock { Text = "latest fallback" };
+        fallbackOwner.Children.Add(fallbackOlder);
+        fallbackOwner.Children.Add(fallbackLatest);
+        pool.PutElement(fallbackOlder, "fallback-key", fallbackOwner);
+        pool.PutElement(fallbackLatest, "fallback-key", fallbackOwner);
+
+        // If neither owner nor ownerless entries exist, retain the previous last-item fallback.
+        Assert.Same(fallbackLatest, pool.TryGetElement("fallback-key", ownerB));
     }
 
     private static void VerifyItemsRepeaterRealizedIndexCache()
