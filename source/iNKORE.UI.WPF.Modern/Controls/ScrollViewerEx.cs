@@ -404,17 +404,21 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         private void OnVerticalScrollAnimationCompleted(object? sender, EventArgs e)
         {
-            if (sender is Clock clock && ReferenceEquals(clock.Timeline, _verticalScrollAnimation))
+            if (sender is Clock clock
+                && _verticalScrollAnimation is DoubleAnimation animation
+                && ReferenceEquals(clock.Timeline, animation))
             {
-                CompleteVerticalScrollAnimation(_verticalScrollAnimation);
+                CompleteVerticalScrollAnimation(animation);
             }
         }
 
         private void OnHorizontalScrollAnimationCompleted(object? sender, EventArgs e)
         {
-            if (sender is Clock clock && ReferenceEquals(clock.Timeline, _horizontalScrollAnimation))
+            if (sender is Clock clock
+                && _horizontalScrollAnimation is DoubleAnimation animation
+                && ReferenceEquals(clock.Timeline, animation))
             {
-                CompleteHorizontalScrollAnimation(_horizontalScrollAnimation);
+                CompleteHorizontalScrollAnimation(animation);
             }
         }
 
