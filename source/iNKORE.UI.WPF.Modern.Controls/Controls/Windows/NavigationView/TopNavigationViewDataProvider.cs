@@ -196,16 +196,22 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         public double WidthRequiredToRecoveryAllItemsToPrimary()
         {
-            var width = 0.0;
-            for (int i = 0; i < Size(); i++)
+            if (!m_isOverflowItemWidthCacheValid)
             {
-                if (!IsItemInPrimaryList(i))
+                var width = 0.0;
+                for (int i = 0; i < Size(); i++)
                 {
-                    width += GetWidthForItem(i);
+                    if (!IsItemInPrimaryList(i))
+                    {
+                        width += GetWidthForItem(i);
+                    }
                 }
+
+                m_cachedOverflowItemWidth = width;
+                m_isOverflowItemWidthCacheValid = true;
             }
-            width -= m_overflowButtonCachedWidth;
-            return Math.Max(0f, width);
+
+            return Math.Max(0f, m_cachedOverflowItemWidth - m_overflowButtonCachedWidth);
         }
 
         public bool HasInvalidWidth(List<int> items)
@@ -245,6 +251,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
         public void InvalidWidthCache()
         {
             ResetAttachedData(-1.0f);
+            InvalidateOverflowWidthCache();
         }
 
         public double OverflowButtonWidth()
@@ -270,6 +277,8 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         private void OnDataSourceChanged(object sender, NotifyCollectionChangedEventArgs args)
         {
+            InvalidateOverflowWidthCache();
+
             switch (args.Action)
             {
                 case NotifyCollectionChangedAction.Add:
@@ -321,10 +330,24 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         private void SetWidthForItem(int index, double width)
         {
-            if (IsValidWidth(width))
+            if (IsValidWidth(width) && GetWidthForItem(index) != width)
             {
                 AttachedData(index, width);
+                InvalidateOverflowWidthCache();
             }
+        }
+
+        protected override void OnItemMovedToVector(
+            int index,
+            NavigationViewSplitVectorID oldVectorID,
+            NavigationViewSplitVectorID newVectorID)
+        {
+            InvalidateOverflowWidthCache();
+        }
+
+        private void InvalidateOverflowWidthCache()
+        {
+            m_isOverflowItemWidthCacheValid = false;
         }
 
         private void ChangeDataSource(ItemsSourceView newValue)
@@ -422,5 +445,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
         Action<NotifyCollectionChangedEventArgs> m_dataChangeCallback;
         int m_navigationViewItemCountInTopNav;
         double m_overflowButtonCachedWidth;
+        double m_cachedOverflowItemWidth;
+        bool m_isOverflowItemWidthCacheValid;
     }
 }
