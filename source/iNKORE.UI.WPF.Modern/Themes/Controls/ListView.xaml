@@ -438,8 +438,8 @@
                         </Grid.RowDefinitions>
                         <!--  Grid.Column="0" Grid.Row="0"  -->
                         <DockPanel
-                            Grid.RowSpan="2"
-                            Grid.ColumnSpan="2"
+                            Grid.Row="0"
+                            Grid.Column="0"
                             Margin="{TemplateBinding Padding}">
                             <!--  Column Headers Scroll Viewer  -->
                             <local:ScrollViewerEx
