@@ -58,7 +58,7 @@ public sealed class ThemeAndControlSmokeTests
         }
         catch (Exception exception)
         {
-            failures.Add($"{name}: {exception.GetBaseException().GetType().Name}: {exception.GetBaseException().Message}");
+            failures.Add($"{name}: {exception}");
         }
     }
 
