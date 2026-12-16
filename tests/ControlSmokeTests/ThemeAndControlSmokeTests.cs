@@ -767,6 +767,9 @@ public sealed class ThemeAndControlSmokeTests
 
             var firstCell = Assert.IsAssignableFrom<DataGridCell>(FindVisualDescendant<DataGridCell>(firstRow!));
             var cellPresenter = Assert.IsAssignableFrom<DataGridCellPresenter>(FindVisualDescendant<DataGridCellPresenter>(firstCell));
+            Assert.Equal(1, CountVisualDescendants<DataGridCellPresenter>(firstCell));
+            Assert.Equal(0, CountVisualDescendants<Rectangle>(firstCell),
+                "Cell selection and focus decorations should be drawn by the presenter, not allocated as visual elements.");
             Assert.False(cellPresenter.IsCurrencyVisualVisible, "An unselected cell should not draw the selection currency visual.");
 
             grid.SelectedItem = items[0];
