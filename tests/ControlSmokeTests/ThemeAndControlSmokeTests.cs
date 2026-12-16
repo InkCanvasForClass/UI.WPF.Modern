@@ -838,9 +838,9 @@ public sealed class ThemeAndControlSmokeTests
         Assert.Equal(4, InvokeProvider<int>(provider, "GetNavigationViewItemCountInTopNav"));
         Assert.Equal(2, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 2));
         InvokeProvider(provider, "MoveItemsOutOfPrimaryList", new List<int> { 1 });
-        Assert.Equal(1, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 2));
+        AssertProviderIndex(provider, 2, 1, "after moving original item 1 to overflow");
         // The moved item is the first entry in OverflowList, so its split-vector index is zero.
-        Assert.Equal(0, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 1));
+        AssertProviderIndex(provider, 1, 0, "moved item at start of overflow");
 
         InvokeProvider(provider, "MoveItemsToPrimaryList", new List<int> { 1 });
         for (int index = 0; index < 4; index++)
@@ -863,9 +863,9 @@ public sealed class ThemeAndControlSmokeTests
         InvokeProvider(provider, "MoveItemsToPrimaryList", new List<int> { 1, 3 });
 
         items.Insert(0, new object());
-        Assert.Equal(1, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 3));
+        AssertProviderIndex(provider, 3, 1, "after inserting at raw index zero");
         items.RemoveAt(0);
-        Assert.Equal(1, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 2));
+        AssertProviderIndex(provider, 2, 1, "after removing raw index zero");
 
         items.Insert(0, new NavigationViewItemHeader());
         Assert.Equal(4, InvokeProvider<int>(provider, "GetNavigationViewItemCountInTopNav"));
@@ -885,6 +885,13 @@ public sealed class ThemeAndControlSmokeTests
         Assert.Equal(1, InvokeProvider<int>(provider, "GetPrimaryListSize"));
         Assert.Equal(1, InvokeProvider<int>(provider, "GetNavigationViewItemCountInTopNav"));
         Assert.Equal(0, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 0));
+    }
+
+    private static void AssertProviderIndex(object provider, int originalIndex, int expected, string checkpoint)
+    {
+        int actual = InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", originalIndex);
+        Assert.True(actual == expected,
+            $"NavigationView split-vector mapping failed {checkpoint}: original index {originalIndex}, expected {expected}, actual {actual}.");
     }
 
     private static void InvokeProvider(object provider, string methodName, params object?[] arguments)
