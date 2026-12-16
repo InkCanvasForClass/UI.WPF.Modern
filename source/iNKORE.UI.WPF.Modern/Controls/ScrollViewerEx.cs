@@ -482,21 +482,19 @@ namespace iNKORE.UI.WPF.Modern.Controls
             }
         }
 
-        private void OnVerticalScrollAnimationCompleted(object? sender, EventArgs e)
+        private void OnVerticalScrollAnimationCompleted(object sender, EventArgs e)
         {
-            if (_verticalScrollAnimation is DoubleAnimation animation
-                && (ReferenceEquals(sender, animation)
-                    || sender is Clock clock && ReferenceEquals(clock.Timeline, animation)))
+            // WPF may raise Timeline.Completed with its generated Clock as sender.
+            // The cached handler is axis-specific, so complete the current vertical clock.
+            if (_verticalScrollAnimation is DoubleAnimation animation)
             {
                 CompleteVerticalScrollAnimation(animation);
             }
         }
 
-        private void OnHorizontalScrollAnimationCompleted(object? sender, EventArgs e)
+        private void OnHorizontalScrollAnimationCompleted(object sender, EventArgs e)
         {
-            if (_horizontalScrollAnimation is DoubleAnimation animation
-                && (ReferenceEquals(sender, animation)
-                    || sender is Clock clock && ReferenceEquals(clock.Timeline, animation)))
+            if (_horizontalScrollAnimation is DoubleAnimation animation)
             {
                 CompleteHorizontalScrollAnimation(animation);
             }
