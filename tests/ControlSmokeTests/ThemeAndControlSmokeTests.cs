@@ -839,7 +839,8 @@ public sealed class ThemeAndControlSmokeTests
         Assert.Equal(2, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 2));
         InvokeProvider(provider, "MoveItemsOutOfPrimaryList", new List<int> { 1 });
         Assert.Equal(1, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 2));
-        Assert.Equal(1, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 1));
+        // The moved item is the first entry in OverflowList, so its split-vector index is zero.
+        Assert.Equal(0, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 1));
 
         InvokeProvider(provider, "MoveItemsToPrimaryList", new List<int> { 1 });
         for (int index = 0; index < 4; index++)
