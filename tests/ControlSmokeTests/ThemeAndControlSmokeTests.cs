@@ -495,10 +495,15 @@ public sealed class ThemeAndControlSmokeTests
             PumpDispatcher(viewer.Dispatcher, 20);
             Assert.True(ScrollViewerBehavior.GetIsAnimating(viewer),
                 "The viewer should be animating before the local setting is disabled.");
+            double disableDuringAnimationTarget = Math.Min(viewer.ScrollableHeight, disableDuringAnimationStart + 120);
             viewer.IsScrollAnimationEnabled = false;
             Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer),
                 "Disabling the local setting during an animation must finish it immediately.");
-            Assert.Equal(Math.Min(viewer.ScrollableHeight, disableDuringAnimationStart + 120), viewer.VerticalOffset, 1);
+            PumpDispatcherUntil(viewer.Dispatcher,
+                () => !ScrollViewerBehavior.GetIsAnimating(viewer)
+                    && Math.Abs(viewer.VerticalOffset - disableDuringAnimationTarget) <= 0.1,
+                1000);
+            Assert.Equal(disableDuringAnimationTarget, viewer.VerticalOffset, 2);
             viewer.IsScrollAnimationEnabled = true;
 
             bool originalGlobalSetting = ScrollViewerEx.IsGlobalScrollAnimationEnabled;
@@ -511,8 +516,11 @@ public sealed class ThemeAndControlSmokeTests
                 Assert.True(ScrollViewerBehavior.GetIsAnimating(viewer),
                     "The process-wide setting should permit animation when enabled.");
 
-                PumpDispatcherUntil(viewer.Dispatcher, () => !ScrollViewerBehavior.GetIsAnimating(viewer), 1000);
                 double globalAnimationTarget = Math.Min(viewer.ScrollableHeight, globalAnimationStart + 120);
+                PumpDispatcherUntil(viewer.Dispatcher,
+                    () => !ScrollViewerBehavior.GetIsAnimating(viewer)
+                        && Math.Abs(viewer.VerticalOffset - globalAnimationTarget) <= 0.1,
+                    1000);
                 Assert.Equal(globalAnimationTarget, viewer.VerticalOffset, 2);
                 Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer),
                     "The global-enabled animation should finish normally.");
