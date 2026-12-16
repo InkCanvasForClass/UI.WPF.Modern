@@ -330,7 +330,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         private void SetWidthForItem(int index, double width)
         {
-            if (IsValidWidth(width) && GetWidthForItem(index) != width)
+            if (IsValidWidth(width) && AttachedData(index) != width)
             {
                 AttachedData(index, width);
                 InvalidateOverflowWidthCache();
@@ -363,6 +363,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 }
 
                 Clear();
+                InvalidateOverflowWidthCache();
 
                 m_dataSource = newValue;
                 SyncAndInitVectorFlagsWithID(NavigationViewSplitVectorID.NotInitialized, DefaultAttachedData());
