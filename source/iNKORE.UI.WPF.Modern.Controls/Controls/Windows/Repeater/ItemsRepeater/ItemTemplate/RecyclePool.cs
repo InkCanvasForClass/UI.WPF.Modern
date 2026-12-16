@@ -49,17 +49,28 @@ namespace iNKORE.UI.WPF.Modern.Controls
             var winrtOwner = owner;
             var winrtOwnerAsPanel = EnsureOwnerIsPanelOrNull(winrtOwner);
 
-            ElementInfo elementInfo = new ElementInfo(element, winrtOwnerAsPanel);
-
-            if (m_elements.TryGetValue(winrtKey, out var elements))
+            if (!m_elements.TryGetValue(winrtKey, out var bucket))
             {
-                elements.Add(elementInfo);
+                bucket = new PoolBucket();
+                m_elements.Add(winrtKey, bucket);
+            }
+
+            var elementInfo = new ElementInfo(element, winrtOwnerAsPanel, ++m_nextSequence);
+            elementInfo.GlobalNode = bucket.Elements.AddLast(elementInfo);
+
+            if (winrtOwnerAsPanel == null)
+            {
+                elementInfo.OwnerNode = bucket.OwnerlessElements.AddLast(elementInfo);
             }
             else
             {
-                List<ElementInfo> pool = new List<ElementInfo>();
-                pool.Add(elementInfo);
-                m_elements.Add(winrtKey, pool);
+                if (!bucket.ElementsByOwner.TryGetValue(winrtOwnerAsPanel, out var ownerElements))
+                {
+                    ownerElements = new LinkedList<ElementInfo>();
+                    bucket.ElementsByOwner.Add(winrtOwnerAsPanel, ownerElements);
+                }
+
+                elementInfo.OwnerNode = ownerElements.AddLast(elementInfo);
             }
         }
 
@@ -67,48 +78,82 @@ namespace iNKORE.UI.WPF.Modern.Controls
             string key,
             UIElement owner)
         {
-            if (m_elements.TryGetValue(key, out var elements))
+            if (m_elements.TryGetValue(key, out var bucket) && bucket.Elements.Count > 0)
             {
-                if (elements.Count > 0)
+                var ownerAsPanel = EnsureOwnerIsPanelOrNull(owner);
+
+                LinkedListNode<ElementInfo> sameOwnerNode = null;
+                if (ownerAsPanel != null)
                 {
-                    ElementInfo elementInfo = new ElementInfo(null, null);
-                    // Prefer an element from the same owner or with no owner so that we don't incur
-                    // the enter/leave cost during recycling.
-                    // TODO: prioritize elements with the same owner to those without an owner.
-                    var winrtOwner = owner;
-                    var index = elements.FindIndex(elemInfo => elemInfo.Owner == winrtOwner || elemInfo.Owner == null);
-
-                    if (index >= 0)
+                    if (bucket.ElementsByOwner.TryGetValue(ownerAsPanel, out var ownerElements))
                     {
-                        elementInfo = elements[index];
-                        elements.RemoveAt(index); // elements.erase(iter);
+                        sameOwnerNode = ownerElements.First;
                     }
-                    else
-                    {
-                        elementInfo = elements.Last();
-                        elements.RemoveLast();
-                    }
-
-                    var ownerAsPanel = EnsureOwnerIsPanelOrNull(winrtOwner);
-                    if (elementInfo.Owner != null && elementInfo.Owner != ownerAsPanel)
-                    {
-                        // Element is still under its parent. remove it from its parent.
-                        var panel = elementInfo.Owner;
-                        if (panel != null)
-                        {
-                            int childIndex = panel.Children.IndexOf(elementInfo.Element);
-                            bool found = childIndex >= 0;
-                            if (!found)
-                            {
-                                throw new Exception("ItemsRepeater's child not found in its Children collection.");
-                            }
-
-                            panel.Children.RemoveAt(childIndex);
-                        }
-                    }
-
-                    return elementInfo.Element;
                 }
+                else
+                {
+                    sameOwnerNode = bucket.OwnerlessElements.First;
+                }
+
+                var ownerlessNode = ownerAsPanel == null ? null : bucket.OwnerlessElements.First;
+                ElementInfo elementInfo;
+
+                // The previous List.FindIndex selected the earliest item matching either the
+                // requested owner or the ownerless bucket. Sequence preserves that exact order.
+                if (sameOwnerNode != null && ownerlessNode != null)
+                {
+                    elementInfo = sameOwnerNode.Value.Sequence <= ownerlessNode.Value.Sequence
+                        ? sameOwnerNode.Value
+                        : ownerlessNode.Value;
+                }
+                else if (sameOwnerNode != null)
+                {
+                    elementInfo = sameOwnerNode.Value;
+                }
+                else if (ownerlessNode != null)
+                {
+                    elementInfo = ownerlessNode.Value;
+                }
+                else
+                {
+                    // Preserve the original fallback to the most recently pooled element.
+                    elementInfo = bucket.Elements.Last.Value;
+                }
+
+                bucket.Elements.Remove(elementInfo.GlobalNode);
+                if (elementInfo.Owner == null)
+                {
+                    bucket.OwnerlessElements.Remove(elementInfo.OwnerNode);
+                }
+                else
+                {
+                    var ownerElements = bucket.ElementsByOwner[elementInfo.Owner];
+                    ownerElements.Remove(elementInfo.OwnerNode);
+                    if (ownerElements.Count == 0)
+                    {
+                        bucket.ElementsByOwner.Remove(elementInfo.Owner);
+                    }
+                }
+
+                if (bucket.Elements.Count == 0)
+                {
+                    m_elements.Remove(key);
+                }
+
+                if (elementInfo.Owner != null && elementInfo.Owner != ownerAsPanel)
+                {
+                    // Element is still under its parent. remove it from its parent.
+                    var panel = elementInfo.Owner;
+                    int childIndex = panel.Children.IndexOf(elementInfo.Element);
+                    if (childIndex < 0)
+                    {
+                        throw new Exception("ItemsRepeater's child not found in its Children collection.");
+                    }
+
+                    panel.Children.RemoveAt(childIndex);
+                }
+
+                return elementInfo.Element;
             }
 
             return null;
@@ -173,18 +218,31 @@ namespace iNKORE.UI.WPF.Modern.Controls
             return ownerAsPanel;
         }
 
+        private sealed class PoolBucket
+        {
+            public LinkedList<ElementInfo> Elements { get; } = new LinkedList<ElementInfo>();
+            public LinkedList<ElementInfo> OwnerlessElements { get; } = new LinkedList<ElementInfo>();
+            public Dictionary<Panel, LinkedList<ElementInfo>> ElementsByOwner { get; } =
+                new Dictionary<Panel, LinkedList<ElementInfo>>();
+        }
+
         private class ElementInfo
         {
-            public ElementInfo(UIElement element, Panel owner)
+            public ElementInfo(UIElement element, Panel owner, long sequence)
             {
                 Element = element;
                 Owner = owner;
+                Sequence = sequence;
             }
 
             public UIElement Element { get; }
             public Panel Owner { get; }
+            public long Sequence { get; }
+            public LinkedListNode<ElementInfo> GlobalNode { get; set; }
+            public LinkedListNode<ElementInfo> OwnerNode { get; set; }
         }
 
-        private readonly Dictionary<string, List<ElementInfo>> m_elements = new Dictionary<string, List<ElementInfo>>();
+        private readonly Dictionary<string, PoolBucket> m_elements = new Dictionary<string, PoolBucket>();
+        private long m_nextSequence;
     }
 }
