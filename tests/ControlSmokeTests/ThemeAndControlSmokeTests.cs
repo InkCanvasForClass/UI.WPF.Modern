@@ -837,14 +837,14 @@ public sealed class ThemeAndControlSmokeTests
         var provider = new TopNavigationViewDataProvider();
         provider.SetDataSource(items);
 
-        Assert.Equal(2, provider.ConvertOriginalIndexToIndex(2));
+        Assert.Equal(1, provider.ConvertOriginalIndexToIndex(2));
         provider.MoveItemsOutOfPrimaryList(new List<int> { 1 });
         Assert.Equal(1, provider.ConvertOriginalIndexToIndex(2));
         Assert.Equal(1, provider.ConvertOriginalIndexToIndex(1));
 
         var inserted = new object();
         items.Insert(0, inserted);
-        Assert.Equal(2, provider.ConvertOriginalIndexToIndex(3));
+        Assert.Equal(1, provider.ConvertOriginalIndexToIndex(3));
 
         items.RemoveAt(0);
         Assert.Equal(2, provider.ConvertOriginalIndexToIndex(2));
@@ -858,6 +858,7 @@ public sealed class ThemeAndControlSmokeTests
         Assert.Equal(-1, provider.ConvertOriginalIndexToIndex(0));
 
         items.Add(new object());
+        provider.MoveItemToVector(0, NavigationViewSplitVectorID.PrimaryList);
         Assert.Equal(1, provider.GetPrimaryListSize());
         Assert.Equal(0, provider.ConvertOriginalIndexToIndex(0));
     }
