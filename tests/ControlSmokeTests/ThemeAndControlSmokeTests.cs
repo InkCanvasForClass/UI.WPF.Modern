@@ -843,6 +843,25 @@ public sealed class ThemeAndControlSmokeTests
         Assert.Equal(1, provider.ConvertOriginalIndexToIndex(2));
         Assert.Equal(1, provider.ConvertOriginalIndexToIndex(1));
 
+        for (int index = 0; index < 4; index++)
+        {
+            provider.UpdateWidthForPrimaryItem(index, (index + 1) * 10);
+        }
+
+        provider.MoveItemsOutOfPrimaryList(new List<int> { 1, 3 });
+        provider.OverflowButtonWidth(5);
+        Assert.Equal(55, provider.WidthRequiredToRecoveryAllItemsToPrimary());
+        Assert.Equal(55, provider.WidthRequiredToRecoveryAllItemsToPrimary());
+        provider.MoveItemsToPrimaryList(new List<int> { 1 });
+        Assert.Equal(35, provider.WidthRequiredToRecoveryAllItemsToPrimary());
+
+        provider.UpdateWidthForPrimaryItem(1, 25);
+        provider.MoveItemsOutOfPrimaryList(new List<int> { 1 });
+        Assert.Equal(60, provider.WidthRequiredToRecoveryAllItemsToPrimary());
+        provider.InvalidWidthCache();
+        Assert.Equal(0, provider.WidthRequiredToRecoveryAllItemsToPrimary());
+        provider.MoveItemsToPrimaryList(new List<int> { 1, 3 });
+
         var inserted = new object();
         items.Insert(0, inserted);
         Assert.Equal(1, provider.ConvertOriginalIndexToIndex(3));
