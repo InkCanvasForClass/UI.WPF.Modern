@@ -282,15 +282,16 @@ public sealed class ThemeAndControlSmokeTests
             SelectionMode = SelectionMode.Single,
             View = view
         };
-        VirtualizingPanel.SetIsVirtualizing(listView, true);
-        VirtualizingPanel.SetVirtualizationMode(listView, VirtualizationMode.Recycling);
-        ScrollViewer.SetCanContentScroll(listView, true);
+        // Rely on the GridView implicit style's virtualization defaults.
         ListViewHelper.SetHeader(listView, new TextBlock { Text = "GRID VIEW HEADER MARKER" });
         ListViewHelper.SetFooter(listView, new TextBlock { Text = "GRID VIEW FOOTER MARKER" });
 
         var window = ShowInWindow(listView, 680, 440);
         try
         {
+            Assert.True(VirtualizingPanel.GetIsVirtualizing(listView));
+            Assert.Equal(VirtualizationMode.Recycling, VirtualizingPanel.GetVirtualizationMode(listView));
+            Assert.True(ScrollViewer.GetCanContentScroll(listView));
             var realized = CountGeneratedContainers<WpfListViewItem>(listView);
             Assert.InRange(realized, 1, 64);
             Assert.True(ContainsText(listView, "GRID VIEW HEADER MARKER"));
@@ -322,16 +323,16 @@ public sealed class ThemeAndControlSmokeTests
             SelectionMode = SelectionMode.Single
         };
         listView.GroupStyle.Add(new GroupStyle());
-        VirtualizingPanel.SetIsVirtualizing(listView, true);
-        VirtualizingPanel.SetIsVirtualizingWhenGrouping(listView, true);
-        VirtualizingPanel.SetVirtualizationMode(listView, VirtualizationMode.Recycling);
-        ScrollViewer.SetCanContentScroll(listView, true);
+        // Exercise the implicit style defaults in grouped mode instead of forcing them locally.
 
         var window = ShowInWindow(listView, 680, 440);
         try
         {
+            Assert.True(VirtualizingPanel.GetIsVirtualizing(listView));
+            Assert.True(VirtualizingPanel.GetIsVirtualizingWhenGrouping(listView));
+            Assert.Equal(VirtualizationMode.Recycling, VirtualizingPanel.GetVirtualizationMode(listView));
             Assert.True(ScrollViewer.GetCanContentScroll(listView),
-                "Grouped ListView must not switch to physical scrolling when grouping virtualization is enabled.");
+                "Grouped ListView must retain logical scrolling with the implicit style defaults.");
 
             var realizedItems = CountVisualDescendants<WpfListViewItem>(listView);
             Assert.InRange(realizedItems, 1, 64);
