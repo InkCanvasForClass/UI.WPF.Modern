@@ -29,6 +29,7 @@ public sealed class ThemeAndControlSmokeTests
             var failures = new List<string>();
             RunScenario("Theme/control loading", VerifyThemeResourcesAndControls, failures);
             RunScenario("Nested scroll boundary", VerifyWheelAtBoundaryBubblesWithoutStickingAnimation, failures);
+            RunScenario("ListView virtualization defaults", VerifyListViewStyleEnablesVirtualizationByDefault, failures);
             RunScenario("ListView virtualization with header/footer", VerifyListViewVirtualizationWithHeaderAndFooter, failures);
             RunScenario("GridView ListView virtualization", VerifyGridViewStyleKeepsListVirtualized, failures);
             RunScenario("Grouped ListView virtualization", VerifyGroupedListViewKeepsVirtualizationEnabled, failures);
@@ -189,6 +190,33 @@ public sealed class ThemeAndControlSmokeTests
     }
 
 
+    private static void VerifyListViewStyleEnablesVirtualizationByDefault()
+    {
+        var items = Enumerable.Range(0, 4000).ToArray();
+        var listView = new WpfListView
+        {
+            ItemsSource = items,
+            SelectionMode = SelectionMode.Single
+        };
+
+        // Do not set virtualization attached properties locally: this verifies the implicit style defaults.
+        var window = ShowInWindow(listView, 680, 440);
+        try
+        {
+            Assert.True(VirtualizingPanel.GetIsVirtualizing(listView));
+            Assert.True(VirtualizingPanel.GetIsVirtualizingWhenGrouping(listView));
+            Assert.Equal(VirtualizationMode.Recycling, VirtualizingPanel.GetVirtualizationMode(listView));
+            Assert.True(ScrollViewer.GetCanContentScroll(listView));
+
+            Assert.InRange(CountVisualDescendants<WpfListViewItem>(listView), 1, 64);
+        }
+        finally
+        {
+            window.Close();
+            PumpDispatcher(Application.Current.Dispatcher, 50);
+        }
+    }
+
     private static void VerifyListViewVirtualizationWithHeaderAndFooter()
     {
         var items = Enumerable.Range(0, 4000)
@@ -211,7 +239,7 @@ public sealed class ThemeAndControlSmokeTests
         try
         {
             var realized = CountGeneratedContainers<WpfListViewItem>(listView);
-            Assert.InRange(realized, 1, items.Length / 4);
+            Assert.InRange(realized, 1, 64);
             Assert.True(ContainsText(listView, "LIST HEADER MARKER"), "ListView header content must remain visible.");
 
             var scrollViewer = FindVisualDescendant<ScrollViewer>(listView);
@@ -306,7 +334,7 @@ public sealed class ThemeAndControlSmokeTests
                 "Grouped ListView must not switch to physical scrolling when grouping virtualization is enabled.");
 
             var realizedItems = CountVisualDescendants<WpfListViewItem>(listView);
-            Assert.InRange(realizedItems, 1, items.Length / 4);
+            Assert.InRange(realizedItems, 1, 64);
         }
         finally
         {
