@@ -540,43 +540,47 @@ public sealed class ThemeAndControlSmokeTests
 
     private static void VerifyListViewRuntimePerformanceDiagnostics()
     {
-        const int itemCount = 5000;
+        int[] itemCounts = { 1000, 5000, 10000, 50000 };
         const int measuredRounds = 3;
         const int maximumRealizedContainers = 64;
-        var items = Enumerable.Range(0, itemCount)
-            .Select(index => $"Runtime performance row {index:D5}")
-            .ToArray();
 
-        // Warm both styles before collecting samples so JIT and first-use theme costs do not
-        // systematically penalize the style that happens to run second.
-        _ = MeasureRuntimeListView(items, useModernStyle: false);
-        _ = MeasureRuntimeListView(items, useModernStyle: true);
-
-        var baselineMeasurements = new List<RuntimeListViewMeasurement>(measuredRounds);
-        var modernMeasurements = new List<RuntimeListViewMeasurement>(measuredRounds);
-
-        for (int round = 1; round <= measuredRounds; round++)
+        foreach (int itemCount in itemCounts)
         {
-            // Alternate order to reduce systematic first/second measurement bias.
-            if ((round & 1) == 1)
+            var items = Enumerable.Range(0, itemCount)
+                .Select(index => $"Runtime performance row {index:D5}")
+                .ToArray();
+
+            // Warm both styles before collecting samples so JIT and first-use theme costs do not
+            // systematically penalize the style that happens to run second.
+            _ = MeasureRuntimeListView(items, useModernStyle: false);
+            _ = MeasureRuntimeListView(items, useModernStyle: true);
+
+            var baselineMeasurements = new List<RuntimeListViewMeasurement>(measuredRounds);
+            var modernMeasurements = new List<RuntimeListViewMeasurement>(measuredRounds);
+
+            for (int round = 1; round <= measuredRounds; round++)
             {
-                baselineMeasurements.Add(MeasureRuntimeListView(items, useModernStyle: false));
-                modernMeasurements.Add(MeasureRuntimeListView(items, useModernStyle: true));
+                // Alternate order to reduce systematic first/second measurement bias.
+                if ((round & 1) == 1)
+                {
+                    baselineMeasurements.Add(MeasureRuntimeListView(items, useModernStyle: false));
+                    modernMeasurements.Add(MeasureRuntimeListView(items, useModernStyle: true));
+                }
+                else
+                {
+                    modernMeasurements.Add(MeasureRuntimeListView(items, useModernStyle: true));
+                    baselineMeasurements.Add(MeasureRuntimeListView(items, useModernStyle: false));
+                }
             }
-            else
-            {
-                modernMeasurements.Add(MeasureRuntimeListView(items, useModernStyle: true));
-                baselineMeasurements.Add(MeasureRuntimeListView(items, useModernStyle: false));
-            }
+
+            WriteRuntimeMeasurements(itemCount, "WPF baseline", baselineMeasurements);
+            WriteRuntimeMeasurements(itemCount, "Modern implicit style", modernMeasurements);
+
+            Assert.All(baselineMeasurements, measurement =>
+                Assert.InRange(measurement.RealizedContainers, 1, maximumRealizedContainers));
+            Assert.All(modernMeasurements, measurement =>
+                Assert.InRange(measurement.RealizedContainers, 1, maximumRealizedContainers));
         }
-
-        WriteRuntimeMeasurements("WPF baseline", baselineMeasurements);
-        WriteRuntimeMeasurements("Modern implicit style", modernMeasurements);
-
-        Assert.All(baselineMeasurements, measurement =>
-            Assert.InRange(measurement.RealizedContainers, 1, maximumRealizedContainers));
-        Assert.All(modernMeasurements, measurement =>
-            Assert.InRange(measurement.RealizedContainers, 1, maximumRealizedContainers));
     }
 
     private static RuntimeListViewMeasurement MeasureRuntimeListView(string[] items, bool useModernStyle)
@@ -680,31 +684,33 @@ public sealed class ThemeAndControlSmokeTests
     }
 
     private static void WriteRuntimeMeasurements(
+        int itemCount,
         string name,
         IReadOnlyList<RuntimeListViewMeasurement> measurements)
     {
-        double medianLayoutMs = Median(measurements.Select(measurement => measurement.ElapsedMilliseconds));
-        double medianAllocatedKiB = Median(measurements.Select(measurement => measurement.AllocatedBytes / 1024d));
-        double medianManagedMiB = Median(measurements.Select(measurement => measurement.ManagedDeltaBytes / (1024d * 1024d)));
-        double medianWorkingSetMiB = Median(measurements.Select(measurement => measurement.WorkingSetDeltaBytes / (1024d * 1024d)));
-        double medianRealized = Median(measurements.Select(measurement => (double)measurement.RealizedContainers));
+        double[] layout = measurements.Select(measurement => measurement.ElapsedMilliseconds).ToArray();
+        double[] allocated = measurements.Select(measurement => measurement.AllocatedBytes / 1024d).ToArray();
+        double[] managed = measurements.Select(measurement => measurement.ManagedDeltaBytes / (1024d * 1024d)).ToArray();
+        double[] workingSet = measurements.Select(measurement => measurement.WorkingSetDeltaBytes / (1024d * 1024d)).ToArray();
+        double[] realized = measurements.Select(measurement => (double)measurement.RealizedContainers).ToArray();
 
         Console.WriteLine(
-            $"[ListViewRuntimePerf] {name} (median of {measurements.Count} measured rounds): "
-            + $"layout={medianLayoutMs:F2} ms; UI-thread allocated={medianAllocatedKiB:F1} KiB; "
-            + $"retained managed delta={medianManagedMiB:F2} MiB; "
-            + $"working-set delta={medianWorkingSetMiB:F2} MiB; "
-            + $"realized containers={medianRealized:F0}.");
+            $"[ListViewRuntimePerf] items={itemCount:N0}; {name}; rounds={measurements.Count}; "
+            + $"layout P50/P95={Percentile(layout, 0.50):F2}/{Percentile(layout, 0.95):F2} ms; "
+            + $"UI allocations P50/P95={Percentile(allocated, 0.50):F1}/{Percentile(allocated, 0.95):F1} KiB; "
+            + $"managed delta P50/P95={Percentile(managed, 0.50):F2}/{Percentile(managed, 0.95):F2} MiB; "
+            + $"working set delta P50/P95={Percentile(workingSet, 0.50):F2}/{Percentile(workingSet, 0.95):F2} MiB; "
+            + $"realized containers P50/P95={Percentile(realized, 0.50):F0}/{Percentile(realized, 0.95):F0}.");
 
         for (int index = 0; index < measurements.Count; index++)
         {
             RuntimeListViewMeasurement measurement = measurements[index];
             Console.WriteLine(
-                $"[ListViewRuntimePerf] {name} sample {index + 1}: "
+                $"[ListViewRuntimePerf] items={itemCount:N0}; {name}; sample={index + 1}; "
                 + $"layout={measurement.ElapsedMilliseconds:F2} ms; "
-                + $"UI-thread allocated={measurement.AllocatedBytes / 1024d:F1} KiB; "
-                + $"retained managed delta={measurement.ManagedDeltaBytes / (1024d * 1024d):F2} MiB; "
-                + $"working-set delta={measurement.WorkingSetDeltaBytes / (1024d * 1024d):F2} MiB; "
+                + $"UI allocations={measurement.AllocatedBytes / 1024d:F1} KiB; "
+                + $"managed delta={measurement.ManagedDeltaBytes / (1024d * 1024d):F2} MiB; "
+                + $"working set delta={measurement.WorkingSetDeltaBytes / (1024d * 1024d):F2} MiB; "
                 + $"realized containers={measurement.RealizedContainers}.");
         }
     }
@@ -721,6 +727,18 @@ public sealed class ThemeAndControlSmokeTests
         return ordered.Length % 2 == 0
             ? (ordered[middle - 1] + ordered[middle]) / 2
             : ordered[middle];
+    }
+
+    private static double Percentile(IEnumerable<double> values, double percentile)
+    {
+        double[] ordered = values.OrderBy(value => value).ToArray();
+        if (ordered.Length == 0)
+        {
+            return double.NaN;
+        }
+
+        int index = Math.Max(0, (int)Math.Ceiling(percentile * ordered.Length) - 1);
+        return ordered[Math.Min(index, ordered.Length - 1)];
     }
 
     private sealed record RuntimeListViewMeasurement(
