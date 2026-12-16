@@ -5,6 +5,11 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
 {
     public static class PressHelper
     {
+        private static readonly MouseButtonEventHandler s_mouseLeftButtonDownHandler = OnMouseLeftButtonDown;
+        private static readonly MouseButtonEventHandler s_mouseLeftButtonUpHandler = OnMouseLeftButtonUp;
+        private static readonly MouseEventHandler s_mouseEnterHandler = OnMouseEnter;
+        private static readonly MouseEventHandler s_mouseLeaveHandler = OnMouseLeave;
+
         #region IsEnabled
 
         public static bool GetIsEnabled(UIElement element)
@@ -28,18 +33,18 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
             var element = (UIElement)d;
             if ((bool)e.NewValue)
             {
-                element.PreviewMouseLeftButtonDown += OnMouseLeftButtonDown;
-                element.PreviewMouseLeftButtonUp += OnMouseLeftButtonUp;
-                element.MouseEnter += OnMouseEnter;
-                element.MouseLeave += OnMouseLeave;
+                element.PreviewMouseLeftButtonDown += s_mouseLeftButtonDownHandler;
+                element.PreviewMouseLeftButtonUp += s_mouseLeftButtonUpHandler;
+                element.MouseEnter += s_mouseEnterHandler;
+                element.MouseLeave += s_mouseLeaveHandler;
                 UpdateIsPressed(element);
             }
             else
             {
-                element.PreviewMouseLeftButtonDown -= OnMouseLeftButtonDown;
-                element.PreviewMouseLeftButtonUp -= OnMouseLeftButtonUp;
-                element.MouseEnter -= OnMouseEnter;
-                element.MouseLeave -= OnMouseLeave;
+                element.PreviewMouseLeftButtonDown -= s_mouseLeftButtonDownHandler;
+                element.PreviewMouseLeftButtonUp -= s_mouseLeftButtonUpHandler;
+                element.MouseEnter -= s_mouseEnterHandler;
+                element.MouseLeave -= s_mouseLeaveHandler;
                 element.ClearValue(IsPressedPropertyKey);
             }
         }
