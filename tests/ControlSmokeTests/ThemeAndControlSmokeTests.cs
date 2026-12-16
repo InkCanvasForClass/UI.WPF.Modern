@@ -450,18 +450,42 @@ public sealed class ThemeAndControlSmokeTests
     private static void VerifyListViewRuntimePerformanceDiagnostics()
     {
         const int itemCount = 5000;
+        const int measuredRounds = 3;
+        const int maximumRealizedContainers = 64;
         var items = Enumerable.Range(0, itemCount)
             .Select(index => $"Runtime performance row {index:D5}")
             .ToArray();
 
-        RuntimeListViewMeasurement baseline = MeasureRuntimeListView(items, useModernStyle: false);
-        RuntimeListViewMeasurement modern = MeasureRuntimeListView(items, useModernStyle: true);
+        // Warm both styles before collecting samples so JIT and first-use theme costs do not
+        // systematically penalize the style that happens to run second.
+        _ = MeasureRuntimeListView(items, useModernStyle: false);
+        _ = MeasureRuntimeListView(items, useModernStyle: true);
 
-        WriteRuntimeMeasurement("WPF baseline", baseline);
-        WriteRuntimeMeasurement("Modern implicit style", modern);
+        var baselineMeasurements = new List<RuntimeListViewMeasurement>(measuredRounds);
+        var modernMeasurements = new List<RuntimeListViewMeasurement>(measuredRounds);
 
-        Assert.InRange(baseline.RealizedContainers, 1, itemCount / 4);
-        Assert.InRange(modern.RealizedContainers, 1, itemCount / 4);
+        for (int round = 1; round <= measuredRounds; round++)
+        {
+            // Alternate order to reduce systematic first/second measurement bias.
+            if ((round & 1) == 1)
+            {
+                baselineMeasurements.Add(MeasureRuntimeListView(items, useModernStyle: false));
+                modernMeasurements.Add(MeasureRuntimeListView(items, useModernStyle: true));
+            }
+            else
+            {
+                modernMeasurements.Add(MeasureRuntimeListView(items, useModernStyle: true));
+                baselineMeasurements.Add(MeasureRuntimeListView(items, useModernStyle: false));
+            }
+        }
+
+        WriteRuntimeMeasurements("WPF baseline", baselineMeasurements);
+        WriteRuntimeMeasurements("Modern implicit style", modernMeasurements);
+
+        Assert.All(baselineMeasurements, measurement =>
+            Assert.InRange(measurement.RealizedContainers, 1, maximumRealizedContainers));
+        Assert.All(modernMeasurements, measurement =>
+            Assert.InRange(measurement.RealizedContainers, 1, maximumRealizedContainers));
     }
 
     private static RuntimeListViewMeasurement MeasureRuntimeListView(string[] items, bool useModernStyle)
@@ -534,22 +558,78 @@ public sealed class ThemeAndControlSmokeTests
     private static void WaitForInitialLayout(FrameworkElement element)
     {
         var frame = new DispatcherFrame();
+        bool completed = false;
+        bool timedOut = false;
+        var timeout = new DispatcherTimer(DispatcherPriority.Send, element.Dispatcher)
+        {
+            Interval = TimeSpan.FromSeconds(10)
+        };
+        timeout.Tick += (_, _) =>
+        {
+            timedOut = true;
+            timeout.Stop();
+            frame.Continue = false;
+        };
+        timeout.Start();
+
         element.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
             element.UpdateLayout();
-            element.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => frame.Continue = false));
+            element.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+            {
+                completed = true;
+                timeout.Stop();
+                frame.Continue = false;
+            }));
         }));
+
         Dispatcher.PushFrame(frame);
+        timeout.Stop();
+        Assert.True(completed && !timedOut, "ListView did not complete its initial layout within 10 seconds.");
     }
 
-    private static void WriteRuntimeMeasurement(string name, RuntimeListViewMeasurement measurement)
+    private static void WriteRuntimeMeasurements(
+        string name,
+        IReadOnlyList<RuntimeListViewMeasurement> measurements)
     {
+        double medianLayoutMs = Median(measurements.Select(measurement => measurement.ElapsedMilliseconds));
+        double medianAllocatedKiB = Median(measurements.Select(measurement => measurement.AllocatedBytes / 1024d));
+        double medianManagedMiB = Median(measurements.Select(measurement => measurement.ManagedDeltaBytes / (1024d * 1024d)));
+        double medianWorkingSetMiB = Median(measurements.Select(measurement => measurement.WorkingSetDeltaBytes / (1024d * 1024d)));
+        double medianRealized = Median(measurements.Select(measurement => (double)measurement.RealizedContainers));
+
         Console.WriteLine(
-            $"[ListViewRuntimePerf] {name}: layout={measurement.ElapsedMilliseconds:F2} ms; "
-            + $"UI-thread allocated={measurement.AllocatedBytes / 1024d:F1} KiB; "
-            + $"retained managed delta={measurement.ManagedDeltaBytes / (1024d * 1024d):F2} MiB; "
-            + $"working-set delta={measurement.WorkingSetDeltaBytes / (1024d * 1024d):F2} MiB; "
-            + $"realized containers={measurement.RealizedContainers}.");
+            $"[ListViewRuntimePerf] {name} (median of {measurements.Count} measured rounds): "
+            + $"layout={medianLayoutMs:F2} ms; UI-thread allocated={medianAllocatedKiB:F1} KiB; "
+            + $"retained managed delta={medianManagedMiB:F2} MiB; "
+            + $"working-set delta={medianWorkingSetMiB:F2} MiB; "
+            + $"realized containers={medianRealized:F0}.");
+
+        for (int index = 0; index < measurements.Count; index++)
+        {
+            RuntimeListViewMeasurement measurement = measurements[index];
+            Console.WriteLine(
+                $"[ListViewRuntimePerf] {name} sample {index + 1}: "
+                + $"layout={measurement.ElapsedMilliseconds:F2} ms; "
+                + $"UI-thread allocated={measurement.AllocatedBytes / 1024d:F1} KiB; "
+                + $"retained managed delta={measurement.ManagedDeltaBytes / (1024d * 1024d):F2} MiB; "
+                + $"working-set delta={measurement.WorkingSetDeltaBytes / (1024d * 1024d):F2} MiB; "
+                + $"realized containers={measurement.RealizedContainers}.");
+        }
+    }
+
+    private static double Median(IEnumerable<double> values)
+    {
+        double[] ordered = values.OrderBy(value => value).ToArray();
+        if (ordered.Length == 0)
+        {
+            return double.NaN;
+        }
+
+        int middle = ordered.Length / 2;
+        return ordered.Length % 2 == 0
+            ? (ordered[middle - 1] + ordered[middle]) / 2
+            : ordered[middle];
     }
 
     private sealed record RuntimeListViewMeasurement(
