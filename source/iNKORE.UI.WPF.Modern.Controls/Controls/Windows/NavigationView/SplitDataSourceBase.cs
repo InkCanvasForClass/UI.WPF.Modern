@@ -225,6 +225,8 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
             if (!Equals(m_flags[index], newVectorID))
             {
+                var oldVectorID = m_flags[index];
+
                 // remove from the old vector
                 if (GetVectorForItem(index) is { } splitVector)
                 {
@@ -242,7 +244,13 @@ namespace iNKORE.UI.WPF.Modern.Controls
                     var value = GetAt(index);
                     toVector.InsertAt(pos, index, value);
                 }
+
+                OnItemMovedToVector(index, oldVectorID, newVectorID);
             }
+        }
+
+        protected virtual void OnItemMovedToVector(int index, SplitVectorID oldVectorID, SplitVectorID newVectorID)
+        {
         }
 
         internal virtual int IndexOf(T value) => 0;
