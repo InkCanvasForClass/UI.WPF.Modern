@@ -843,6 +843,7 @@ public sealed class ThemeAndControlSmokeTests
         Assert.Equal(1, provider.ConvertOriginalIndexToIndex(2));
         Assert.Equal(1, provider.ConvertOriginalIndexToIndex(1));
 
+        provider.MoveItemsToPrimaryList(new List<int> { 1 });
         for (int index = 0; index < 4; index++)
         {
             provider.UpdateWidthForPrimaryItem(index, (index + 1) * 10);
