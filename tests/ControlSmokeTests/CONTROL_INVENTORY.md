@@ -102,15 +102,15 @@ These are merged from `iNKORE.UI.WPF.Modern.Controls/Themes/Generic.xaml`:
 6. Exercises GridView and grouped ListView virtualization with a 64-container realization budget.
 7. Checks the basic ListViewItem visual-tree budget, verifies the multiple-selection affordance is collapsed for single selection and enabled for multiple selection, and toggles PressHelper attachment.
 8. Verifies per-control and process-wide scroll-animation switches, including disabling an animation in progress, immediate non-animated scrolling, rapid wheel-input convergence, completion state, and nested-scroll boundary bubbling.
-9. Exercises DataGrid row and column virtualization with 4,000 rows and 32 columns, then checks selected/focused visual state does not inflate the realized cell tree.
+9. Exercises DataGrid row and column virtualization with 4,000 rows and 32 columns, enforces a 64-row realization budget, then checks selected/focused visual state does not inflate the realized cell tree.
 
 Coverage mapped to the optimization plan:
 
 | Area | Regression coverage |
 | --- | --- |
-| P0 — ListView virtualization | Container realization limit, Header/Footer rendering, grouped virtualization, logical scrolling |
+| P0 — ListView virtualization | Implicit-style defaults, recycling, 64-container realization limit, Header/Footer rendering, grouped virtualization, logical scrolling |
 | P1 — item-template cost | Simple-row visual-tree budget, multi-select visual state, PressHelper enable/disable lifecycle |
-| P2 — scrolling | Control-level animation disable, rapid wheel retargeting, animation completion, boundary bubbling |
+| P2 — scrolling | Per-viewer and process-wide animation switches, mid-animation disable, duplicate-target suppression, rapid wheel retargeting, completion, boundary bubbling |
 | P3 — DataGrid | Realized row/cell limits, row selection state, no extra cell-tree creation on selection |
 
 The test covers both the per-viewer `IsScrollAnimationEnabled` option and the process-wide `ScrollViewerEx.IsGlobalScrollAnimationEnabled` switch.
