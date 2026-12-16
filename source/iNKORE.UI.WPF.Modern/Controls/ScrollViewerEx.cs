@@ -21,6 +21,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
         private DoubleAnimation _horizontalScrollAnimation;
         private readonly EventHandler _verticalScrollAnimationCompletedHandler;
         private readonly EventHandler _horizontalScrollAnimationCompletedHandler;
+        private readonly Action _applyPendingWheelTargetsAction;
         private DispatcherOperation? _pendingWheelOperation;
         private double? _pendingVerticalWheelTarget;
         private double? _pendingHorizontalWheelTarget;
@@ -41,6 +42,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
         {
             _verticalScrollAnimationCompletedHandler = OnVerticalScrollAnimationCompleted;
             _horizontalScrollAnimationCompletedHandler = OnHorizontalScrollAnimationCompleted;
+            _applyPendingWheelTargetsAction = ApplyPendingWheelTargets;
             Loaded += OnLoaded;
             var valueSource = DependencyPropertyHelper.GetValueSource(this, AutoPanningMode.IsEnabledProperty).BaseValueSource;
             if (valueSource == BaseValueSource.Default)
@@ -377,7 +379,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
             {
                 _pendingWheelOperation = Dispatcher.BeginInvoke(
                     DispatcherPriority.Background,
-                    new Action(ApplyPendingWheelTargets));
+                    _applyPendingWheelTargetsAction);
             }
         }
 
