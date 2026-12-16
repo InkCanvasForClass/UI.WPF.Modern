@@ -55,12 +55,41 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 virtInfo.KeepAlive = true;
             }
 
+            if (virtInfo.IsRealized)
+            {
+                RegisterRealizedElement(element, virtInfo.Index);
+            }
+
             return element;
+        }
+
+        public UIElement TryGetRealizedElement(int index)
+        {
+            if (m_realizedElementsByIndex.TryGetValue(index, out var cachedElement))
+            {
+                if (cachedElement != null)
+                {
+                    var cachedInfo = ItemsRepeater.TryGetVirtualizationInfo(cachedElement);
+                    if (cachedInfo != null && cachedInfo.IsRealized && cachedInfo.Index == index)
+                    {
+                        return cachedElement;
+                    }
+                }
+
+                // A null entry represents multiple realized elements at the same index.
+                // Re-scan only this uncommon ambiguous/stale index to preserve the old
+                // first-child-wins behavior without imposing a scan on normal lookups.
+                m_realizedElementsByIndex.Remove(index);
+                return FindAndCacheRealizedElement(index);
+            }
+
+            return null;
         }
 
         public void ClearElement(UIElement element, bool isClearedDueToCollectionChange)
         {
             var virtInfo = ItemsRepeater.GetVirtualizationInfo(element);
+            UnregisterRealizedElement(element, virtInfo.Index);
             int index = virtInfo.Index;
             bool cleared =
                 ClearElementToUniqueIdResetPool(element, virtInfo) ||
@@ -461,6 +490,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
                     {
                         // Only give back elements held by layout. If someone else is holding it, they will be served by other methods.
                         int childIndex = virtInfo.Index;
+                        RegisterRealizedElement(child, childIndex);
                         m_firstRealizedElementIndexHeldByLayout = Math.Min(m_firstRealizedElementIndexHeldByLayout, childIndex);
                         m_lastRealizedElementIndexHeldByLayout = Math.Max(m_lastRealizedElementIndexHeldByLayout, childIndex);
                         if (virtInfo.Index == index)
@@ -866,8 +896,69 @@ namespace iNKORE.UI.WPF.Modern.Controls
             var oldIndex = virtInfo.Index;
             if (oldIndex != index)
             {
+                UnregisterRealizedElement(element, oldIndex);
                 virtInfo.UpdateIndex(index);
+                if (virtInfo.IsRealized)
+                {
+                    RegisterRealizedElement(element, index);
+                }
                 m_owner.OnElementIndexChanged(element, oldIndex, index);
+            }
+        }
+
+        private UIElement FindAndCacheRealizedElement(int index)
+        {
+            UIElement result = null;
+            var children = m_owner.Children;
+            for (int i = 0; i < children.Count; ++i)
+            {
+                var child = children[i];
+                var virtInfo = ItemsRepeater.TryGetVirtualizationInfo(child);
+                if (virtInfo != null && virtInfo.IsRealized && virtInfo.Index == index)
+                {
+                    if (result != null)
+                    {
+                        m_realizedElementsByIndex[index] = null;
+                        return result;
+                    }
+
+                    result = child;
+                }
+            }
+
+            if (result != null)
+            {
+                m_realizedElementsByIndex[index] = result;
+            }
+
+            return result;
+        }
+
+        private void RegisterRealizedElement(UIElement element, int index)
+        {
+            if (m_realizedElementsByIndex.TryGetValue(index, out var existing))
+            {
+                if (existing != element)
+                {
+                    // Duplicate realized indices are unusual (for example during transitional
+                    // animation states). Preserve correctness by marking this key ambiguous.
+                    m_realizedElementsByIndex[index] = null;
+                }
+            }
+            else
+            {
+                m_realizedElementsByIndex.Add(index, element);
+            }
+        }
+
+        private void UnregisterRealizedElement(UIElement element, int index)
+        {
+            if (m_realizedElementsByIndex.TryGetValue(index, out var existing)
+                && (existing == null || existing == element))
+            {
+                // For an ambiguous key, rebuild lazily on the next lookup so another element
+                // with the same index is not accidentally hidden.
+                m_realizedElementsByIndex.Remove(index);
             }
         }
 
@@ -909,6 +1000,10 @@ namespace iNKORE.UI.WPF.Modern.Controls
         // Pinned elements that are currently owned by layout are *NOT* in this pool.
         private readonly List<PinnedElementInfo> m_pinnedPool = new List<PinnedElementInfo>();
         private readonly UniqueIdElementPool m_resetPool;
+
+        // Fast path for repeated realized-index lookups. Null values mark duplicate indices
+        // and deliberately fall back to a scan to preserve legacy child-order semantics.
+        private readonly Dictionary<int, UIElement> m_realizedElementsByIndex = new Dictionary<int, UIElement>();
 
         // _lastFocusedElement is listed in _pinnedPool.
         // It has to be an element we own (i.e. a direct child).
