@@ -376,7 +376,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
             if (_pendingWheelOperation is null)
             {
                 _pendingWheelOperation = Dispatcher.BeginInvoke(
-                    DispatcherPriority.Render,
+                    DispatcherPriority.Background,
                     new Action(ApplyPendingWheelTargets));
             }
         }
