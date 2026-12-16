@@ -8,6 +8,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Data;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using iNKORE.UI.WPF.Modern.Controls;
 using iNKORE.UI.WPF.Modern.Controls.Helpers;
@@ -804,7 +805,7 @@ public sealed class ThemeAndControlSmokeTests
             var firstCell = Assert.IsAssignableFrom<DataGridCell>(FindVisualDescendant<DataGridCell>(firstRow!));
             var cellPresenter = Assert.IsAssignableFrom<DataGridCellPresenter>(FindVisualDescendant<DataGridCellPresenter>(firstCell));
             Assert.Equal(1, CountVisualDescendants<DataGridCellPresenter>(firstCell));
-            Assert.Equal(0, CountVisualDescendants<Rectangle>(firstCell),
+            Assert.True(CountVisualDescendants<Rectangle>(firstCell) == 0,
                 "Cell selection and focus decorations should be drawn by the presenter, not allocated as visual elements.");
             Assert.False(cellPresenter.IsCurrencyVisualVisible, "An unselected cell should not draw the selection currency visual.");
 
