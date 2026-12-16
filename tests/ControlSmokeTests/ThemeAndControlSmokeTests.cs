@@ -292,7 +292,7 @@ public sealed class ThemeAndControlSmokeTests
         try
         {
             var realized = CountGeneratedContainers<WpfListViewItem>(listView);
-            Assert.InRange(realized, 1, items.Length / 4);
+            Assert.InRange(realized, 1, 64);
             Assert.True(ContainsText(listView, "GRID VIEW HEADER MARKER"));
 
             var scrollViewer = FindVisualDescendant<ScrollViewer>(listView);
