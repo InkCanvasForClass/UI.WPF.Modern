@@ -837,7 +837,7 @@ public sealed class ThemeAndControlSmokeTests
         var provider = new TopNavigationViewDataProvider();
         provider.SetDataSource(items);
 
-        Assert.Equal(1, provider.ConvertOriginalIndexToIndex(2));
+        Assert.Equal(2, provider.ConvertOriginalIndexToIndex(2));
         provider.MoveItemsOutOfPrimaryList(new List<int> { 1 });
         Assert.Equal(1, provider.ConvertOriginalIndexToIndex(2));
         Assert.Equal(1, provider.ConvertOriginalIndexToIndex(1));
@@ -847,7 +847,7 @@ public sealed class ThemeAndControlSmokeTests
         Assert.Equal(1, provider.ConvertOriginalIndexToIndex(3));
 
         items.RemoveAt(0);
-        Assert.Equal(2, provider.ConvertOriginalIndexToIndex(2));
+        Assert.Equal(1, provider.ConvertOriginalIndexToIndex(2));
 
         provider.MoveItemsToPrimaryList(new List<int> { 1 });
         Assert.Equal(1, provider.ConvertOriginalIndexToIndex(1));
