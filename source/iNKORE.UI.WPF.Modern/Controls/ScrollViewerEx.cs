@@ -539,21 +539,23 @@ namespace iNKORE.UI.WPF.Modern.Controls
             if (direction == Orientation.Vertical)
             {
                 targetOffset = Math.Max(0, Math.Min(ScrollableHeight, targetOffset));
-                _verticalScrollAnimation = null;
-                _isVerticalAnimationActive = false;
+                // Keep the active flag set while removing the animation. OnScrollChanged runs
+                // during that removal and must not overwrite the intended final target.
                 BeginAnimation(ScrollViewerBehavior.VerticalOffsetProperty, null);
                 ScrollViewerBehavior.SetVerticalOffset(this, targetOffset);
                 ScrollToVerticalOffset(targetOffset);
+                _verticalScrollAnimation = null;
+                _isVerticalAnimationActive = false;
                 LastVerticalLocation = VerticalOffset;
             }
             else
             {
                 targetOffset = Math.Max(0, Math.Min(ScrollableWidth, targetOffset));
-                _horizontalScrollAnimation = null;
-                _isHorizontalAnimationActive = false;
                 BeginAnimation(ScrollViewerBehavior.HorizontalOffsetProperty, null);
                 ScrollViewerBehavior.SetHorizontalOffset(this, targetOffset);
                 ScrollToHorizontalOffset(targetOffset);
+                _horizontalScrollAnimation = null;
+                _isHorizontalAnimationActive = false;
                 LastHorizontalLocation = HorizontalOffset;
             }
 
