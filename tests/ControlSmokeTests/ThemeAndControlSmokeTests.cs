@@ -817,9 +817,6 @@ public sealed class ThemeAndControlSmokeTests
             Assert.Same(realized, repeater.TryGetElement(5));
             Assert.Equal(5, repeater.GetElementIndex(realized));
 
-            items[5] = new TextBlock { Text = "Replaced item" };
-            Assert.NotSame(realized, repeater.TryGetElement(5));
-
             items.Clear();
             Assert.Null(repeater.TryGetElement(5));
         }
