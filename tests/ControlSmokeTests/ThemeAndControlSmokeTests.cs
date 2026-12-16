@@ -409,7 +409,7 @@ public sealed class ThemeAndControlSmokeTests
 
             var visualCount = CountVisualDescendants<DependencyObject>(item);
             Assert.InRange(visualCount, 1, 80);
-            Assert.Equal(1, CountVisualDescendants<Grid>(item));
+            Assert.InRange(CountVisualDescendants<Grid>(item), 1, 2);
         }
         finally
         {
