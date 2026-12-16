@@ -228,16 +228,15 @@ public sealed class ThemeAndControlSmokeTests
             ItemsSource = items,
             SelectionMode = SelectionMode.Single
         };
-        VirtualizingPanel.SetIsVirtualizing(listView, true);
-        VirtualizingPanel.SetVirtualizationMode(listView, VirtualizationMode.Recycling);
-        VirtualizingPanel.SetIsVirtualizingWhenGrouping(listView, true);
-        ScrollViewer.SetCanContentScroll(listView, true);
         ListViewHelper.SetHeader(listView, new TextBlock { Text = "LIST HEADER MARKER" });
         ListViewHelper.SetFooter(listView, new TextBlock { Text = "LIST FOOTER MARKER" });
 
         var window = ShowInWindow(listView, 680, 440);
         try
         {
+            Assert.True(VirtualizingPanel.GetIsVirtualizing(listView));
+            Assert.Equal(VirtualizationMode.Recycling, VirtualizingPanel.GetVirtualizationMode(listView));
+            Assert.True(ScrollViewer.GetCanContentScroll(listView));
             var realized = CountGeneratedContainers<WpfListViewItem>(listView);
             Assert.InRange(realized, 1, 64);
             Assert.True(ContainsText(listView, "LIST HEADER MARKER"), "ListView header content must remain visible.");
