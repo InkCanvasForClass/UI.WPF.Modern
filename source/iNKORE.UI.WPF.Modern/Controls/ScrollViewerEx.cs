@@ -18,6 +18,8 @@ namespace iNKORE.UI.WPF.Modern.Controls
         private bool _isHorizontalAnimationActive;
         private DoubleAnimation _verticalScrollAnimation;
         private DoubleAnimation _horizontalScrollAnimation;
+        private readonly EventHandler _verticalScrollAnimationCompletedHandler;
+        private readonly EventHandler _horizontalScrollAnimationCompletedHandler;
         private static bool s_isGlobalScrollAnimationEnabled = true;
 
         // CubicEase is immutable after freezing and can be shared by every scroll animation.
@@ -33,6 +35,8 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         public ScrollViewerEx()
         {
+            _verticalScrollAnimationCompletedHandler = OnVerticalScrollAnimationCompleted;
+            _horizontalScrollAnimationCompletedHandler = OnHorizontalScrollAnimationCompleted;
             Loaded += OnLoaded;
             var valueSource = DependencyPropertyHelper.GetValueSource(this, AutoPanningMode.IsEnabledProperty).BaseValueSource;
             if (valueSource == BaseValueSource.Default)
@@ -382,7 +386,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 animation.To = Math.Max(0, Math.Min(ScrollableHeight, targetOffset));
                 _verticalScrollAnimation = animation;
                 _isVerticalAnimationActive = true;
-                animation.Completed += (_, __) => CompleteVerticalScrollAnimation(animation);
+                animation.Completed += _verticalScrollAnimationCompletedHandler;
                 UpdateAnimationState();
                 BeginAnimation(ScrollViewerBehavior.VerticalOffsetProperty, animation);
             }
@@ -392,9 +396,25 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 animation.To = Math.Max(0, Math.Min(ScrollableWidth, targetOffset));
                 _horizontalScrollAnimation = animation;
                 _isHorizontalAnimationActive = true;
-                animation.Completed += (_, __) => CompleteHorizontalScrollAnimation(animation);
+                animation.Completed += _horizontalScrollAnimationCompletedHandler;
                 UpdateAnimationState();
                 BeginAnimation(ScrollViewerBehavior.HorizontalOffsetProperty, animation);
+            }
+        }
+
+        private void OnVerticalScrollAnimationCompleted(object sender, EventArgs e)
+        {
+            if (sender is DoubleAnimation animation)
+            {
+                CompleteVerticalScrollAnimation(animation);
+            }
+        }
+
+        private void OnHorizontalScrollAnimationCompleted(object sender, EventArgs e)
+        {
+            if (sender is DoubleAnimation animation)
+            {
+                CompleteHorizontalScrollAnimation(animation);
             }
         }
 
