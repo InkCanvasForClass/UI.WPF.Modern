@@ -21,4 +21,10 @@
   <ItemGroup>
     <ProjectReference Include="../../source/iNKORE.UI.WPF.Modern.Controls/iNKORE.UI.WPF.Modern.Controls.csproj" />
   </ItemGroup>
+
+  <!-- Baseline templates are source snapshots for performance comparisons, not compiled WPF pages. -->
+  <ItemGroup>
+    <Page Remove="Baseline/**/*.xaml" />
+    <None Include="Baseline/**/*.xaml" />
+  </ItemGroup>
 </Project>
