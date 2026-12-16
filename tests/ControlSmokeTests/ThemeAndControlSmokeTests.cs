@@ -411,6 +411,16 @@ public sealed class ThemeAndControlSmokeTests
             Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer),
                 "A completed animation must clear the in-progress state.");
 
+            double disableDuringAnimationStart = viewer.VerticalOffset;
+            RaiseMouseWheel(viewer, -120);
+            Assert.True(ScrollViewerBehavior.GetIsAnimating(viewer),
+                "The viewer should be animating before the local setting is disabled.");
+            viewer.IsScrollAnimationEnabled = false;
+            Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer),
+                "Disabling the local setting during an animation must finish it immediately.");
+            Assert.Equal(Math.Min(viewer.ScrollableHeight, disableDuringAnimationStart + 120), viewer.VerticalOffset, 1);
+            viewer.IsScrollAnimationEnabled = true;
+
             bool originalGlobalSetting = ScrollViewerEx.IsGlobalScrollAnimationEnabled;
             try
             {
