@@ -83,7 +83,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 return FindAndCacheRealizedElement(index);
             }
 
-            return null;
+            return FindAndCacheRealizedElement(index);
         }
 
         public void ClearElement(UIElement element, bool isClearedDueToCollectionChange)
@@ -468,6 +468,16 @@ namespace iNKORE.UI.WPF.Modern.Controls
         // and non-virtualizing hosts.
         private UIElement GetElementIfAlreadyHeldByLayout(int index)
         {
+            if (m_realizedElementsByIndex.TryGetValue(index, out var cachedElement)
+                && cachedElement != null)
+            {
+                var cachedInfo = ItemsRepeater.TryGetVirtualizationInfo(cachedElement);
+                if (cachedInfo != null && cachedInfo.IsHeldByLayout && cachedInfo.Index == index)
+                {
+                    return cachedElement;
+                }
+            }
+
             UIElement element = null;
 
             bool cachedFirstLastIndicesInvalid = m_firstRealizedElementIndexHeldByLayout == FirstRealizedElementIndexDefault;
