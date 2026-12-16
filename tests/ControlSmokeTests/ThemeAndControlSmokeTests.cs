@@ -750,7 +750,7 @@ public sealed class ThemeAndControlSmokeTests
         try
         {
             var realizedRows = CountGeneratedContainers<DataGridRow>(grid);
-            Assert.InRange(realizedRows, 1, rowCount / 4);
+            Assert.InRange(realizedRows, 1, 64);
 
             var firstRow = grid.ItemContainerGenerator.ContainerFromIndex(0) as DataGridRow;
             Assert.NotNull(firstRow);
