@@ -433,15 +433,18 @@ public sealed class ThemeAndControlSmokeTests
 
             viewer.IsScrollAnimationEnabled = true;
             var start = viewer.VerticalOffset;
-            RaiseMouseWheel(viewer, -120);
-            RaiseMouseWheel(viewer, -120);
+            for (var index = 0; index < 5; index++)
+            {
+                RaiseMouseWheel(viewer, -120);
+            }
+
             PumpDispatcher(viewer.Dispatcher, 20);
             Assert.True(ScrollViewerBehavior.GetIsAnimating(viewer),
-                "Animated wheel input should expose its in-progress state.");
+                "Coalesced animated wheel input should expose its in-progress state.");
 
             PumpDispatcherUntil(viewer.Dispatcher, () => !ScrollViewerBehavior.GetIsAnimating(viewer), 1000);
 
-            var expectedTarget = Math.Min(viewer.ScrollableHeight, start + 240);
+            var expectedTarget = Math.Min(viewer.ScrollableHeight, start + 600);
             Assert.Equal(expectedTarget, viewer.VerticalOffset, 2);
             Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer),
                 "A completed animation must clear the in-progress state.");
