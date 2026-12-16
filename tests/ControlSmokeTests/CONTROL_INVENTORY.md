@@ -102,7 +102,7 @@ These are merged from `iNKORE.UI.WPF.Modern.Controls/Themes/Generic.xaml`:
 6. Exercises GridView Header/Footer layout and grouped ListView virtualization using an explicit `VirtualizingStackPanel` with 200 groups; enforces 32 realized groups and 64 realized items.
 7. Checks the basic ListViewItem visual-tree budget (one Grid after template flattening), verifies the multiple-selection affordance is collapsed for single selection and enabled for multiple selection, and toggles PressHelper attachment.
 8. Verifies per-control and process-wide scroll-animation switches, including disabling an animation in progress, immediate non-animated scrolling, rapid wheel-input convergence, completion state, and nested-scroll boundary bubbling.
-9. Exercises DataGrid row and column virtualization with 4,000 rows and 32 columns using the control's own virtualization defaults, enforces a 64-row realization budget, then checks selected/focused visual state does not add Rectangle visuals to the cell tree.
+9. Exercises DataGrid row and column virtualization with 4,000 rows and 32 columns using the control's own virtualization defaults, enforces a 64-row realization budget, then checks selected/focused visual state does not add Rectangle visuals to the cell tree.\n10. Runs paired WPF-baseline/Modern ListView runtime measurements at 1,000, 5,000, 10,000, and 50,000 items (three measured rounds per style and size, with warm-up and alternating order); reports P50/P95 layout time, UI-thread allocations, retained managed-heap delta, process working-set delta, and realized-container counts.
 
 Coverage mapped to the optimization plan:
 
@@ -115,7 +115,7 @@ Coverage mapped to the optimization plan:
 
 The test covers both the per-viewer `IsScrollAnimationEnabled` option and the process-wide `ScrollViewerEx.IsGlobalScrollAnimationEnabled` switch.
 
-This is the automatic smoke/regression baseline, not a replacement for scenario tests. Types requiring constructor parameters, a live Window/Popup/Media/Office host, or special data sources still need focused tests. The manual performance harness remains separate and is not counted as a CI test.
+This is the automatic smoke/regression baseline, not a replacement for scenario tests. Types requiring constructor parameters, a live Window/Popup/Media/Office host, or special data sources still need focused tests. The interactive manual performance harness remains available for longer 5/10-round measurements and CSV export. CI also runs a bounded 3-round runtime matrix at 1k/5k/10k/50k items; the P95 of three samples is a diagnostic nearest-rank maximum, not a statistically strong tail-latency estimate.
 
 ## Conditional-branch and loop review
 
