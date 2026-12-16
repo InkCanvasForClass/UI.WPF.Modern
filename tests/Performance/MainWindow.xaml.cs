@@ -35,10 +35,7 @@ public partial class MainWindow : Window
         }
 
         _isRunning = true;
-        if (sender is Button runButton)
-        {
-            runButton.IsEnabled = false;
-        }
+        SetOperationButtonsEnabled(false);
 
         try
         {
@@ -109,10 +106,7 @@ public partial class MainWindow : Window
         finally
         {
             _isRunning = false;
-            if (sender is Button buttonToEnable)
-            {
-                buttonToEnable.IsEnabled = true;
-            }
+            SetOperationButtonsEnabled(true);
         }
     }
 
@@ -123,10 +117,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (sender is Button appendButton)
-        {
-            appendButton.IsEnabled = false;
-        }
+        _isRunning = true;
+        SetOperationButtonsEnabled(false);
 
         try
         {
@@ -160,15 +152,25 @@ public partial class MainWindow : Window
         }
         finally
         {
-            if (sender is Button appendButtonToEnable)
-            {
-                appendButtonToEnable.IsEnabled = true;
-            }
+            _isRunning = false;
+            SetOperationButtonsEnabled(true);
         }
+    }
+
+    private void SetOperationButtonsEnabled(bool isEnabled)
+    {
+        RunComparisonButton.IsEnabled = isEnabled;
+        AppendItemsButton.IsEnabled = isEnabled;
+        ClearButton.IsEnabled = isEnabled;
     }
 
     private void Clear_Click(object sender, RoutedEventArgs e)
     {
+        if (_isRunning)
+        {
+            return;
+        }
+
         BaselineList.ItemsSource = null;
         ModernList.ItemsSource = null;
         ResultsText.Clear();
@@ -353,7 +355,7 @@ public partial class MainWindow : Window
                 new Action(() => completion.TrySetResult(true)));
         }));
 
-        await completion.Task;
+        await completion.Task.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     private static void CollectGarbage()
