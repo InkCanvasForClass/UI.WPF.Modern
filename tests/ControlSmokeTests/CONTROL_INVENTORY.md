@@ -97,21 +97,21 @@ These are merged from `iNKORE.UI.WPF.Modern.Controls/Themes/Generic.xaml`:
 1. Loads `XamlControlsResources` and checks the implicit styles for the built-in WPF control types.
 2. Discovers public, non-abstract `FrameworkElement` types with public parameterless constructors in both UI assemblies.
 3. Constructs each discovered type and exercises `ApplyTemplate`, measure, arrange and layout on an STA thread.
-4. Verifies the implicit ListView style enables virtualization, grouping virtualization, recycling, and logical scrolling without local attached-property overrides; enforces a 64-container realization budget.
+4. Verifies the implicit ListView style enables virtualization, recycling, and logical scrolling without local attached-property overrides; enforces a 64-container realization budget.
 5. Exercises a ListView with 4,000 rows, header and footer; counts realized containers and checks the footer at the end of the scroll extent, with the same 64-container budget.
-6. Exercises GridView and grouped ListView virtualization with a 64-container realization budget.
-7. Checks the basic ListViewItem visual-tree budget, verifies the multiple-selection affordance is collapsed for single selection and enabled for multiple selection, and toggles PressHelper attachment.
+6. Exercises GridView Header/Footer layout and grouped ListView virtualization using an explicit `VirtualizingStackPanel` with 200 groups; enforces 32 realized groups and 64 realized items.
+7. Checks the basic ListViewItem visual-tree budget (one Grid after template flattening), verifies the multiple-selection affordance is collapsed for single selection and enabled for multiple selection, and toggles PressHelper attachment.
 8. Verifies per-control and process-wide scroll-animation switches, including disabling an animation in progress, immediate non-animated scrolling, rapid wheel-input convergence, completion state, and nested-scroll boundary bubbling.
-9. Exercises DataGrid row and column virtualization with 4,000 rows and 32 columns, enforces a 64-row realization budget, then checks selected/focused visual state does not inflate the realized cell tree.
+9. Exercises DataGrid row and column virtualization with 4,000 rows and 32 columns using the control's own virtualization defaults, enforces a 64-row realization budget, then checks selected/focused visual state does not add Rectangle visuals to the cell tree.
 
 Coverage mapped to the optimization plan:
 
 | Area | Regression coverage |
 | --- | --- |
-| P0 — ListView virtualization | Implicit-style defaults, recycling, 64-container realization limit, Header/Footer rendering, grouped virtualization, logical scrolling |
-| P1 — item-template cost | Simple-row visual-tree budget, multi-select visual state, PressHelper enable/disable lifecycle |
-| P2 — scrolling | Per-viewer and process-wide animation switches, mid-animation disable, duplicate-target suppression, rapid wheel retargeting, completion, boundary bubbling |
-| P3 — DataGrid | Realized row/cell limits, row selection state, no extra cell-tree creation on selection |
+| P0 — ListView virtualization | DockPanel Header/Footer layout, ScrollContentPresenter viewport cell, implicit-style defaults, recycling, 64-container realization limit, GridView and grouped virtualization |
+| P1 — item-template cost | One-Grid ListViewItem template, lightweight StackPanel benchmark template, multi-select visual state, preview-event PressHelper lifecycle |
+| P2 — scrolling | Per-viewer and process-wide animation switches, mid-animation disable, duplicate-target suppression, same-dispatcher-frame wheel coalescing, completion, boundary bubbling |
+| P3 — DataGrid | Default row/column virtualization, realized row/cell limits, one custom presenter per cell, OnRender selection/focus decorations, no extra rectangle visuals on selection |
 
 The test covers both the per-viewer `IsScrollAnimationEnabled` option and the process-wide `ScrollViewerEx.IsGlobalScrollAnimationEnabled` switch.
 
@@ -122,7 +122,10 @@ This is the automatic smoke/regression baseline, not a replacement for scenario 
 The review focused on high-frequency and stateful paths: `ScrollViewerEx`, `ScrollInfoAdapter`, `ItemsRepeater` layout/recycling, `ViewManager`, `DataGridHelper`, and `NavigationView`.
 
 - The performance harness and regression helper no longer iterate through every item index to count realized containers. They traverse the visual tree, whose size is bounded by realized UI elements under virtualization, instead of making the diagnostic O(total items).
-- `ScrollViewerEx.ChangeView` now skips a new animation when the requested destination already matches the active animation target (and still honors an explicit `disableAnimation` request). The wheel animation reuses one frozen `CubicEase` rather than allocating a new Freezable for every retarget, and caches completion delegates instead of allocating a closure for every wheel retarget.
+- `ScrollViewerEx.ChangeView` now skips a new animation when the requested destination already matches the active animation target (and still honors an explicit `disableAnimation` request). The wheel path coalesces queued input at dispatcher Background priority before retargeting, reuses one frozen `CubicEase`, and caches completion delegates rather than allocating a closure for each retarget.
+- ListView and GridView templates place Header/Footer outside the scrollable viewport and use a DockPanel with the ScrollViewerEx as the fill child. The default ScrollViewer template keeps the ScrollContentPresenter in the actual scrollable Grid cell rather than spanning scrollbar rows/columns.
+- ListViewItem's content presenter and pressed indicator now share one Grid; the former nested content/indicator Grids are removed. PressHelper listens to preview mouse-button events so presses originating from nested content reach the item root.
+- DataGridCellPresenter caches only the three drawing Pens, creates them lazily when the corresponding visual is needed, and invalidates them when the theme brush or thickness changes. The expanded cell style reuses the same single-presenter template.
 - The high-frequency `ScrollViewerEx` paths were checked for conditions inside per-item loops; no such item-scanning loop remains in the measured scroll path. Guards for invalid offsets, axis selection, animation ownership/completion, scroll boundaries, and dispatcher/template lifecycle remain intentional.
 - `ViewManager` loops walk the realized child collection or pinned-element pool while applying collection-change index remapping, recycling, and ownership transitions. These collections are bounded by realized/pinned UI elements under virtualization; paired `if` checks protect ownership and recycling invariants, so flattening them would not remove total-data scans.
 - `NavigationView` loops in the reviewed paths either walk the visual/parent chain to resolve a nested navigation container or copy a footer data source when it changes. `DataGridHelper` enumerates columns on column collection changes. They are not per-row/per-frame render scans, and their null/type/index checks protect optional templates and collection state.
