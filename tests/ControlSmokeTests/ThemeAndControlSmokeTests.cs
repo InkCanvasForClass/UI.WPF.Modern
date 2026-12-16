@@ -39,6 +39,7 @@ public sealed class ThemeAndControlSmokeTests
             RunScenario("Scroll animation and rapid wheel input", VerifyScrollAnimationCanBeDisabledAndRapidWheelInputConverges, failures);
             RunScenario("Duplicate ChangeView destination", VerifyDuplicateChangeViewDoesNotRestartAnimation, failures);
             RunScenario("DataGrid row/column virtualization", VerifyDataGridRowAndColumnVirtualization, failures);
+            RunScenario("ItemsRepeater realized-index cache and collection changes", VerifyItemsRepeaterRealizedIndexCache, failures);
             RunScenario("ListView runtime elapsed time and memory", VerifyListViewRuntimePerformanceDiagnostics, failures);
 
             Assert.True(failures.Count == 0,
@@ -783,6 +784,44 @@ public sealed class ThemeAndControlSmokeTests
 
             Assert.Equal(target, viewer.VerticalOffset, 2);
             Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer));
+        }
+        finally
+        {
+            window.Close();
+            PumpDispatcher(Application.Current.Dispatcher, 50);
+        }
+    }
+
+    private static void VerifyItemsRepeaterRealizedIndexCache()
+    {
+        var items = new ObservableCollection<UIElement>(
+            Enumerable.Range(0, 100)
+                .Select(index => (UIElement)new TextBlock { Text = $"Repeater item {index}" }));
+        var repeater = new ItemsRepeater
+        {
+            ItemsSource = items,
+            Layout = new StackLayout()
+        };
+        var window = ShowInWindow(repeater, 420, 320);
+
+        try
+        {
+            UIElement realized = repeater.GetOrCreateElement(5);
+            Assert.Same(realized, repeater.TryGetElement(5));
+
+            items.Insert(0, new TextBlock { Text = "Inserted at the beginning" });
+            Assert.Same(realized, repeater.TryGetElement(6));
+            Assert.Equal(6, repeater.GetElementIndex(realized));
+
+            items.RemoveAt(0);
+            Assert.Same(realized, repeater.TryGetElement(5));
+            Assert.Equal(5, repeater.GetElementIndex(realized));
+
+            items[5] = new TextBlock { Text = "Replaced item" };
+            Assert.NotSame(realized, repeater.TryGetElement(5));
+
+            items.Clear();
+            Assert.Null(repeater.TryGetElement(5));
         }
         finally
         {
