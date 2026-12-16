@@ -15,6 +15,7 @@ using iNKORE.UI.WPF.Modern;
 
 
 [assembly: AssemblyTitle("iNKORE.UI.WPF.Modern.Controls")]
+[assembly: InternalsVisibleTo("ControlSmokeTests")]
 
 //[assembly: InternalsVisibleTo("MUXControlsTestApp")]
 
