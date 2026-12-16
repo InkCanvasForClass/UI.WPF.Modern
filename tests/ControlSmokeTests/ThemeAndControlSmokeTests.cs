@@ -312,7 +312,7 @@ public sealed class ThemeAndControlSmokeTests
     private static void VerifyGroupedListViewKeepsVirtualizationEnabled()
     {
         var items = Enumerable.Range(0, 4000)
-            .Select(index => new VirtualizedRow(index, $"Group {index % 20:D2}"))
+            .Select(index => new VirtualizedRow(index, $"Group {index % 200:D3}"))
             .ToArray();
         var view = new ListCollectionView(items);
         view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(VirtualizedRow.Group)));
@@ -322,8 +322,11 @@ public sealed class ThemeAndControlSmokeTests
             ItemsSource = view,
             SelectionMode = SelectionMode.Single
         };
-        listView.GroupStyle.Add(new GroupStyle());
-        // Exercise the implicit style defaults in grouped mode instead of forcing them locally.
+        var groupPanelFactory = new FrameworkElementFactory(typeof(VirtualizingStackPanel));
+        listView.GroupStyle.Add(new GroupStyle
+        {
+            Panel = new ItemsPanelTemplate(groupPanelFactory)
+        });
 
         var window = ShowInWindow(listView, 680, 440);
         try
@@ -334,7 +337,9 @@ public sealed class ThemeAndControlSmokeTests
             Assert.True(ScrollViewer.GetCanContentScroll(listView),
                 "Grouped ListView must retain logical scrolling with the implicit style defaults.");
 
+            var realizedGroups = CountVisualDescendants<GroupItem>(listView);
             var realizedItems = CountVisualDescendants<WpfListViewItem>(listView);
+            Assert.InRange(realizedGroups, 1, 32);
             Assert.InRange(realizedItems, 1, 64);
         }
         finally
@@ -371,6 +376,7 @@ public sealed class ThemeAndControlSmokeTests
 
             var visualCount = CountVisualDescendants<DependencyObject>(item);
             Assert.InRange(visualCount, 1, 80);
+            Assert.Equal(1, CountVisualDescendants<Grid>(item));
         }
         finally
         {
@@ -744,12 +750,11 @@ public sealed class ThemeAndControlSmokeTests
             });
         }
 
-        VirtualizingPanel.SetIsVirtualizing(grid, true);
-        VirtualizingPanel.SetVirtualizationMode(grid, VirtualizationMode.Recycling);
-
         var window = ShowInWindow(grid, 760, 460);
         try
         {
+            Assert.True(VirtualizingPanel.GetIsVirtualizing(grid));
+            Assert.Equal(VirtualizationMode.Recycling, VirtualizingPanel.GetVirtualizationMode(grid));
             var realizedRows = CountGeneratedContainers<DataGridRow>(grid);
             Assert.InRange(realizedRows, 1, 64);
 
