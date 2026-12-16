@@ -47,7 +47,12 @@ namespace iNKORE.UI.WPF.Modern.Controls
         {
             if (Equals(m_vectorID, vectorID))
             {
-                RemoveAt(indexInOriginalVector);
+                var index = IndexFromIndexInOriginalVector(indexInOriginalVector);
+                if (index >= 0)
+                {
+                    m_vector.RemoveAt(index);
+                    m_indexesInOriginalVector.RemoveAt(index);
+                }
             }
 
             for (int i = 0; i < m_indexesInOriginalVector.Count; i++)
@@ -58,6 +63,8 @@ namespace iNKORE.UI.WPF.Modern.Controls
                     m_indexesInOriginalVector[i]--;
                 }
             }
+
+            RebuildOriginalIndexPositions();
 
         }
 
@@ -74,8 +81,11 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
             if (Equals(m_vectorID, vectorID))
             {
-                InsertAt(preferIndex, indexInOriginalVector, value);
+                m_vector.Insert(preferIndex, value);
+                m_indexesInOriginalVector.Insert(preferIndex, indexInOriginalVector);
             }
+
+            RebuildOriginalIndexPositions();
         }
 
         public void InsertAt(int preferIndex, int indexInOriginalVector, T value)
@@ -84,6 +94,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
             Debug.Assert(indexInOriginalVector >= 0);
             m_vector.Insert(preferIndex, value);
             m_indexesInOriginalVector.Insert(preferIndex, indexInOriginalVector);
+            RebuildOriginalIndexPositions();
         }
 
         public void Replace(int indexInOriginalVector, T value)
@@ -100,6 +111,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
         {
             m_vector.Clear();
             m_indexesInOriginalVector.Clear();
+            m_positionsByOriginalIndex.Clear();
         }
 
         public void RemoveAt(int indexInOriginalVector)
@@ -109,6 +121,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
             Debug.Assert(index < m_indexesInOriginalVector.Count);
             m_vector.RemoveAt(index);
             m_indexesInOriginalVector.RemoveAt(index);
+            RebuildOriginalIndexPositions();
         }
 
         public int IndexOf(T value)
@@ -125,12 +138,18 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         public int IndexFromIndexInOriginalVector(int indexInOriginalVector)
         {
-            var pos = m_indexesInOriginalVector.IndexOf(indexInOriginalVector);
-            if (pos != -1)
+            return m_positionsByOriginalIndex.TryGetValue(indexInOriginalVector, out var position)
+                ? position
+                : -1;
+        }
+
+        private void RebuildOriginalIndexPositions()
+        {
+            m_positionsByOriginalIndex.Clear();
+            for (int i = 0; i < m_indexesInOriginalVector.Count; i++)
             {
-                return pos;
+                m_positionsByOriginalIndex[m_indexesInOriginalVector[i]] = i;
             }
-            return -1;
         }
 
         int Size() { return m_indexesInOriginalVector.Count; }
@@ -138,6 +157,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
         SplitVectorID m_vectorID;
         Collection<T> m_vector;
         List<int> m_indexesInOriginalVector = new List<int>();
+        Dictionary<int, int> m_positionsByOriginalIndex = new Dictionary<int, int>();
         Func<T, int> m_indexFunctionFromDataSource;
     }
 
