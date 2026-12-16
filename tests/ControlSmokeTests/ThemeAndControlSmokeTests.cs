@@ -476,9 +476,16 @@ public sealed class ThemeAndControlSmokeTests
             Assert.True(ScrollViewerBehavior.GetIsAnimating(viewer),
                 "Coalesced animated wheel input should expose its in-progress state.");
 
-            PumpDispatcherUntil(viewer.Dispatcher, () => !ScrollViewerBehavior.GetIsAnimating(viewer), 1000);
-
             var expectedTarget = Math.Min(viewer.ScrollableHeight, start + 600);
+            // Animation completion clears the behavior flag before ScrollViewer finishes
+            // propagating the final ScrollToVerticalOffset through its scroll presenter.
+            // Wait for both conditions so this assertion checks the settled viewport, not
+            // an intermediate offset observed in the same dispatcher turn as Completed.
+            PumpDispatcherUntil(viewer.Dispatcher,
+                () => !ScrollViewerBehavior.GetIsAnimating(viewer)
+                    && Math.Abs(viewer.VerticalOffset - expectedTarget) <= 0.1,
+                1000);
+
             Assert.Equal(expectedTarget, viewer.VerticalOffset, 2);
             Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer),
                 "A completed animation must clear the in-progress state.");
