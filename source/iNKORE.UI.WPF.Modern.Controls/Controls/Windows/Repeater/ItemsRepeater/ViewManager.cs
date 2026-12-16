@@ -142,6 +142,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
             m_owner.OnElementClearing(element);
 
             var virtInfo = ItemsRepeater.GetVirtualizationInfo(element);
+            UnregisterRealizedElement(element, virtInfo.Index);
             virtInfo.MoveOwnershipToElementFactory();
 
             // During creation of this object, we were the one setting the DataContext, so clear it now.
@@ -472,8 +473,15 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 && cachedElement != null)
             {
                 var cachedInfo = ItemsRepeater.TryGetVirtualizationInfo(cachedElement);
-                if (cachedInfo != null && cachedInfo.IsHeldByLayout && cachedInfo.Index == index)
+                if (cachedInfo != null && cachedInfo.IsRealized && cachedInfo.Index == index)
                 {
+                    if (!cachedInfo.IsHeldByLayout)
+                    {
+                        // A unique cached element that is pinned/reset-owned cannot be returned
+                        // to the layout. The original scan would also have returned null.
+                        return null;
+                    }
+
                     // Keep the same range bookkeeping performed by the original child scan.
                     m_firstRealizedElementIndexHeldByLayout = Math.Min(m_firstRealizedElementIndexHeldByLayout, index);
                     m_lastRealizedElementIndexHeldByLayout = Math.Max(m_lastRealizedElementIndexHeldByLayout, index);
