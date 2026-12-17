@@ -40,6 +40,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
         {
             _applyPendingWheelTargetsAction = ApplyPendingWheelTargets;
             Loaded += OnLoaded;
+            Unloaded += OnUnloaded;
             var valueSource = DependencyPropertyHelper.GetValueSource(this, AutoPanningMode.IsEnabledProperty).BaseValueSource;
             if (valueSource == BaseValueSource.Default)
             {
@@ -180,6 +181,22 @@ namespace iNKORE.UI.WPF.Modern.Controls
         }
 
         #endregion
+
+        private void OnUnloaded(object sender, RoutedEventArgs e)
+        {
+            // Do not let a queued wheel callback retain or animate a viewer after it leaves
+            // the visual tree. Preserve the intended destination of any active animation.
+            var operation = _pendingWheelOperation;
+            _pendingWheelOperation = null;
+            if (operation?.Status == DispatcherOperationStatus.Pending)
+            {
+                operation.Abort();
+            }
+
+            _pendingVerticalWheelTarget = null;
+            _pendingHorizontalWheelTarget = null;
+            FinishActiveAnimations();
+        }
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
