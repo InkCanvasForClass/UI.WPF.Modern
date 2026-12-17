@@ -218,18 +218,30 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
             {
                 var newBackdrop = GetSystemBackdropType(window);
 
-                if (e.OldValue is BackdropType oldBackdrop &&
-                    (oldBackdrop.GetActualBackdropType() == BackdropType.Acrylic10 || newBackdrop.GetActualBackdropType() == BackdropType.Acrylic10
-                        && oldBackdrop.GetActualBackdropType() != newBackdrop.GetActualBackdropType()))
+                if (e.OldValue is BackdropType oldBackdrop)
                 {
-                    BackdropHelper.Remove(window);
+                    var oldActualBackdrop = oldBackdrop.GetActualBackdropType();
+                    var newActualBackdrop = newBackdrop.GetActualBackdropType();
+
+                    // Different requested values can resolve to the same native material
+                    // (for example Acrylic and Acrylic10 on older Windows builds). In that
+                    // case the existing DWM backdrop and WPF chrome are already correct.
+                    if (oldActualBackdrop == newActualBackdrop)
+                    {
+                        return;
+                    }
+
+                    if (oldActualBackdrop == BackdropType.Acrylic10 || newActualBackdrop == BackdropType.Acrylic10)
+                    {
+                        BackdropHelper.Remove(window);
+                    }
                 }
 
                 // SetWindowStyle updates WindowChrome for both initial activation and
                 // already-initialized windows. Applying the native backdrop does not change
                 // chrome, so a second UpdateWindowChrome call here only repeats the work.
                 SetWindowStyle(window);
-                BackdropHelper.Apply(window, GetSystemBackdropType(window));
+                BackdropHelper.Apply(window, newBackdrop);
             }
         }
 
