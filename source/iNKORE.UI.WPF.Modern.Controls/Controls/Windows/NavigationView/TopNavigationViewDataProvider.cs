@@ -139,6 +139,14 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         public int ConvertOriginalIndexToIndex(int originalIndex)
         {
+            // Collection notifications can invalidate an original index before callers
+            // finish translating it. Return the standard "not found" value rather than
+            // indexing the split-vector flags outside the current raw data range.
+            if (originalIndex < 0 || originalIndex >= Size())
+            {
+                return -1;
+            }
+
             var vector = GetVector(IsItemInPrimaryList(originalIndex) ? NavigationViewSplitVectorID.PrimaryList : NavigationViewSplitVectorID.OverflowList);
             return vector.IndexFromIndexInOriginalVector(originalIndex);
         }
