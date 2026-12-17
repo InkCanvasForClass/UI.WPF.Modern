@@ -1074,6 +1074,7 @@ public sealed class ThemeAndControlSmokeTests
             items.RemoveAt(0);
             Assert.Same(realized, repeater.TryGetElement(5));
             Assert.Equal(5, repeater.GetElementIndex(realized));
+            Assert.Same(offscreenAnchor, repeater.TryGetElement(99));
 
             items.Clear();
             Assert.Null(repeater.TryGetElement(5));
