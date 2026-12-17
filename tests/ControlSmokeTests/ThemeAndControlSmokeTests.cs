@@ -43,6 +43,7 @@ public sealed class ThemeAndControlSmokeTests
             RunScenario("ItemsRepeater realized-index cache and collection changes", VerifyItemsRepeaterRealizedIndexCache, failures);
             RunScenario("RecyclePool owner-aware lookup order", VerifyRecyclePoolOwnerAwareLookup, failures);
             RunScenario("NavigationView split-vector index mapping", VerifyNavigationViewSplitVectorIndexMapping, failures);
+            RunScenario("InfoBarPanel horizontal and vertical layout", VerifyInfoBarPanelLayout, failures);
             RunScenario("ListView runtime elapsed time and memory", VerifyListViewRuntimePerformanceDiagnostics, failures);
 
             Assert.True(failures.Count == 0,
@@ -60,6 +61,48 @@ public sealed class ThemeAndControlSmokeTests
         {
             failures.Add($"{name}: {exception}");
         }
+    }
+
+    private static void VerifyInfoBarPanelLayout()
+    {
+        var horizontal = new InfoBarPanel
+        {
+            HorizontalOrientationPadding = new Thickness(2, 1, 4, 2)
+        };
+        var firstHorizontal = new FixedSizeElement(30, 10);
+        var secondHorizontal = new FixedSizeElement(40, 15);
+        InfoBarPanel.SetHorizontalOrientationMargin(firstHorizontal, new Thickness(1, 2, 3, 4));
+        InfoBarPanel.SetHorizontalOrientationMargin(secondHorizontal, new Thickness(5, 6, 7, 8));
+        horizontal.Children.Add(firstHorizontal);
+        horizontal.Children.Add(secondHorizontal);
+
+        horizontal.Measure(new Size(200, 100));
+        Assert.Equal(new Size(84, 18), horizontal.DesiredSize);
+        horizontal.Arrange(new Rect(0, 0, 120, 40));
+
+        var firstHorizontalSlot = LayoutInformation.GetLayoutSlot(firstHorizontal);
+        var secondHorizontalSlot = LayoutInformation.GetLayoutSlot(secondHorizontal);
+        Assert.Equal(new Rect(2, 3, 30, 10), firstHorizontalSlot);
+        Assert.Equal(new Rect(40, 7, 80, 15), secondHorizontalSlot);
+
+        var vertical = new InfoBarPanel
+        {
+            ForceVertical = true,
+            VerticalOrientationPadding = new Thickness(1, 3, 2, 4)
+        };
+        var firstVertical = new FixedSizeElement(30, 10);
+        var secondVertical = new FixedSizeElement(40, 15);
+        InfoBarPanel.SetVerticalOrientationMargin(firstVertical, new Thickness(2, 8, 0, 3));
+        InfoBarPanel.SetVerticalOrientationMargin(secondVertical, new Thickness(4, 5, 0, 9));
+        vertical.Children.Add(firstVertical);
+        vertical.Children.Add(secondVertical);
+
+        vertical.Measure(new Size(200, 100));
+        Assert.Equal(new Size(43, 40), vertical.DesiredSize);
+        vertical.Arrange(new Rect(0, 0, 80, 80));
+
+        Assert.Equal(new Rect(3, 3, 30, 10), LayoutInformation.GetLayoutSlot(firstVertical));
+        Assert.Equal(new Rect(5, 21, 40, 15), LayoutInformation.GetLayoutSlot(secondVertical));
     }
 
     private static void VerifyThemeResourcesAndControls()
@@ -1174,6 +1217,18 @@ public sealed class ThemeAndControlSmokeTests
         }
 
         return false;
+    }
+
+    private sealed class FixedSizeElement : FrameworkElement
+    {
+        private readonly Size m_desiredSize;
+
+        public FixedSizeElement(double width, double height)
+        {
+            m_desiredSize = new Size(width, height);
+        }
+
+        protected override Size MeasureOverride(Size availableSize) => m_desiredSize;
     }
 
     private sealed record VirtualizedRow(int Index, string Group)
