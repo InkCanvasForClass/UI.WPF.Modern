@@ -12,6 +12,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using iNKORE.UI.WPF.Modern;
 using iNKORE.UI.WPF.Modern.Controls;
 using iNKORE.UI.WPF.Modern.Controls.Primitives;
 using iNKORE.UI.WPF.Modern.Helpers.Styles;
@@ -104,15 +105,34 @@ public partial class MainWindow : Window
                     switchSamples.Add(backdrop, samples);
                 }
 
-                window.Close();
-                await WaitForLayoutAsync(this);
-
                 report.AppendLine();
                 report.AppendLine("Backdrop property update to ApplicationIdle (includes native backdrop request, excludes compositor presentation):");
                 foreach (var pair in switchSamples)
                 {
                     report.AppendLine($"{pair.Key} switch: {FormatP50P95(pair.Value)}");
                 }
+
+                var themeSamples = new List<double>(10);
+                for (int round = 0; round < 5; round++)
+                {
+                    var darkWatch = Stopwatch.StartNew();
+                    ThemeManager.SetRequestedTheme(window, ElementTheme.Dark);
+                    await WaitForLayoutAsync(window);
+                    darkWatch.Stop();
+                    themeSamples.Add(darkWatch.Elapsed.TotalMilliseconds);
+
+                    var lightWatch = Stopwatch.StartNew();
+                    ThemeManager.SetRequestedTheme(window, ElementTheme.Light);
+                    await WaitForLayoutAsync(window);
+                    lightWatch.Stop();
+                    themeSamples.Add(lightWatch.Elapsed.TotalMilliseconds);
+                }
+
+                window.Close();
+                await WaitForLayoutAsync(this);
+
+                report.AppendLine();
+                report.AppendLine($"Light/dark theme switch to ApplicationIdle (10 alternating samples): {FormatP50P95(themeSamples)}");
             }
 
             ResultsText.Text = report.ToString();
