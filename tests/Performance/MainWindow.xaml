@@ -21,6 +21,7 @@
                     <ComboBoxItem Content="10" Tag="10" />
                 </ComboBox>
                 <Button x:Name="RunComparisonButton" Content="Run comparison" Click="RunComparison_Click" Padding="14,6" />
+                <Button x:Name="RunWindowComparisonButton" Content="Run window/backdrop comparison" Click="RunWindowComparison_Click" Padding="14,6" Margin="8,0,0,0" />
                 <Button x:Name="AppendItemsButton" Content="Append 1,000" Click="AppendItems_Click" Padding="14,6" Margin="8,0,0,0" />
                 <Button x:Name="ClearButton" Content="Clear" Click="Clear_Click" Padding="14,6" Margin="8,0,0,0" />
                 <TextBlock x:Name="StatusText" Margin="18,0,0,0" VerticalAlignment="Center" />
