@@ -184,6 +184,11 @@ public partial class MainWindow : Window
             {
                 window.Close();
             }
+
+            if (Application.Current?.MainWindow is FrameworkElement hostWindow)
+            {
+                await WaitForLayoutAsync(hostWindow);
+            }
         }
     }
 
