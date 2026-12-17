@@ -44,6 +44,7 @@ public sealed class ThemeAndControlSmokeTests
             RunScenario("ItemsRepeater realized-index cache and collection changes", VerifyItemsRepeaterRealizedIndexCache, failures);
             RunScenario("RecyclePool owner-aware lookup order", VerifyRecyclePoolOwnerAwareLookup, failures);
             RunScenario("NavigationView split-vector index mapping", VerifyNavigationViewSplitVectorIndexMapping, failures);
+            RunScenario("NavigationView bulk split-vector initialization", VerifyNavigationViewBulkInitialization, failures);
             RunScenario("InfoBarPanel horizontal and vertical layout", VerifyInfoBarPanelLayout, failures);
             RunScenario("ListView runtime elapsed time and memory", VerifyListViewRuntimePerformanceDiagnostics, failures);
 
@@ -968,6 +969,34 @@ public sealed class ThemeAndControlSmokeTests
         Assert.Equal(1, InvokeProvider<int>(provider, "GetPrimaryListSize"));
         Assert.Equal(1, InvokeProvider<int>(provider, "GetNavigationViewItemCountInTopNav"));
         Assert.Equal(0, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 0));
+    }
+
+    private static void VerifyNavigationViewBulkInitialization()
+    {
+        const int itemCount = 10000;
+        var providerType = typeof(NavigationView).Assembly.GetType(
+            "iNKORE.UI.WPF.Modern.Controls.TopNavigationViewDataProvider", throwOnError: true)!;
+        var provider = Activator.CreateInstance(providerType)!;
+        var items = new ObservableCollection<object>(
+            Enumerable.Range(0, itemCount).Select(_ => new object()));
+
+        var stopwatch = Stopwatch.StartNew();
+        InvokeProvider(provider, "SetDataSource", items);
+        stopwatch.Stop();
+
+        Assert.Equal(itemCount, InvokeProvider<int>(provider, "GetPrimaryListSize"));
+        Assert.Equal(itemCount, InvokeProvider<int>(provider, "GetNavigationViewItemCountInTopNav"));
+        AssertProviderIndex(provider, 0, 0, "after bulk initialization at first item");
+        AssertProviderIndex(provider, itemCount / 2, itemCount / 2, "after bulk initialization at middle item");
+        AssertProviderIndex(provider, itemCount - 1, itemCount - 1, "after bulk initialization at last item");
+
+        InvokeProvider(provider, "MoveItemsOutOfPrimaryList", new List<int> { 0, itemCount / 2 - 1, itemCount - 1 });
+        AssertProviderIndex(provider, 0, 0, "after moving first item to overflow");
+        AssertProviderIndex(provider, itemCount / 2 - 1, 1, "after moving middle item to overflow");
+        AssertProviderIndex(provider, itemCount - 1, 2, "after moving last item to overflow");
+        AssertProviderIndex(provider, itemCount / 2, itemCount / 2 - 1, "after bulk initialization and split moves");
+
+        Console.WriteLine($"NavigationView split-vector initialization ({itemCount:N0} items): {stopwatch.Elapsed.TotalMilliseconds:N2} ms.");
     }
 
     private static void AssertProviderIndex(object provider, int originalIndex, int expected, string checkpoint)
