@@ -30,6 +30,7 @@ public sealed class ThemeAndControlSmokeTests
         {
             var failures = new List<string>();
             RunScenario("Theme/control loading", VerifyThemeResourcesAndControls, failures);
+            RunScenario("Acrylic tint update avoids window style reset", VerifyAcrylicTintUpdateDoesNotResetWindowStyle, failures);
             RunScenario("Nested scroll boundary", VerifyWheelAtBoundaryBubblesWithoutStickingAnimation, failures);
             RunScenario("ScrollViewer unload cancels pending wheel work", VerifyScrollViewerUnloadedCancelsPendingWheelWork, failures);
             RunScenario("ScrollViewer content viewport cell", VerifyScrollViewerPresenterUsesViewportCell, failures);
@@ -64,6 +65,19 @@ public sealed class ThemeAndControlSmokeTests
         {
             failures.Add($"{name}: {exception}");
         }
+    }
+
+    private static void VerifyAcrylicTintUpdateDoesNotResetWindowStyle()
+    {
+        var window = new Window();
+        var existingStyle = new Style(typeof(Window));
+        window.Style = existingStyle;
+
+        // A tint value has no effect while the window is using the default backdrop.
+        // It must not clear a caller-provided style or trigger a full style reapplication.
+        WindowHelper.SetAcrylic10Color(window, Colors.CornflowerBlue);
+
+        Assert.Same(existingStyle, window.Style);
     }
 
     private static void VerifyInfoBarPanelLayout()
