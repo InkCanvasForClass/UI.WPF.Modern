@@ -28,6 +28,17 @@ The report shows P50 and P95 across measured rounds. Raw samples are also writte
 
 The `Append 1,000` button additionally measures the cost of incremental `ObservableCollection` additions across both panes, including layout and UI-thread allocations. This is intentionally a different workload from initial population.
 
+## Window, theme, and backdrop measurements
+
+Use the **Run window/backdrop comparison** button to measure a plain WPF window against the modern window style and every backdrop supported by the current Windows version (None, Mica, Tabbed, Acrylic, Acrylic10, and Acrylic11).
+
+- **Window startup:** each sample includes `Window` construction, backdrop/style setup, `Show`, the `Loaded` event, and the first layout through `ApplicationIdle`. The plain WPF baseline and each supported modern backdrop are warmed up before five measured samples.
+- **Backdrop switching:** changes each supported backdrop on the same loaded window and measures through `ApplicationIdle`. This captures the synchronous native backdrop request and WPF dispatcher/layout work, but not the later DWM compositor presentation.
+- **Theme switching:** alternates Light and Dark on the loaded window and measures each request through `ApplicationIdle`.
+- **Unsupported materials:** are reported as unsupported and skipped rather than treated as a failed sample.
+
+Run this comparison on a representative Windows 11 desktop for Mica/Acrylic11/Tabbed and on a Windows 10 machine where Acrylic10 is supported. Keep the same display scale, power mode, and window dimensions. The results are diagnostic; do not compare timings across different machines or treat dispatcher-idle time as a measure of compositor presentation latency.
+
 ## Interpretation and limitations
 
 - Use Release builds, the same machine/window size/DPI, and close unrelated heavy applications before comparing revisions.
