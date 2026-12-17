@@ -152,6 +152,44 @@ namespace iNKORE.UI.WPF.Modern.Gallery
             }
         }
 
+        private static readonly ContextMenuEventHandler s_contextMenuOpeningHandler = OnNavigationItemContextMenuOpening;
+
+        private static void EnableLazyContextMenu(FrameworkElement element)
+        {
+            element.ContextMenuOpening += s_contextMenuOpeningHandler;
+        }
+
+        private static void OnNavigationItemContextMenuOpening(object sender, ContextMenuEventArgs e)
+        {
+            if (sender is not FrameworkElement element || element.ContextMenu != null)
+            {
+                return;
+            }
+
+            var data = element.DataContext;
+            var header = data switch
+            {
+                ControlInfoDataItem item => $"Copy Link to {item.Title} Sample",
+                ControlInfoDataGroup group => $"Copy Link to {group.Title} Samples",
+                _ => null
+            };
+
+            if (header == null)
+            {
+                return;
+            }
+
+            var menuItem = new MenuItem
+            {
+                Header = header,
+                Icon = new FontIcon { Glyph = "\\uE8C8", FontSize = 16 },
+                Tag = data
+            };
+            menuItem.Click += OnMenuFlyoutItemClick;
+            element.ContextMenu = new ContextMenu { Items = { menuItem } };
+            element.ContextMenuOpening -= s_contextMenuOpeningHandler;
+        }
+
         private void AddNavigationMenuItems()
         {
             // Get the Design item from XAML
@@ -169,9 +207,7 @@ namespace iNKORE.UI.WPF.Modern.Gallery
 
                     var itemGroup = new NavigationViewItem() { Content = group.Title, Tag = group.UniqueId, DataContext = group, Icon = GetIcon(group.ImageIconPath) };
 
-                    var groupMenuFlyoutItem = new MenuItem() { Header = $"Copy Link to {group.Title} Samples", Icon = new FontIcon() { Glyph = "\uE8C8", FontSize = 16 }, Tag = group };
-                    groupMenuFlyoutItem.Click += this.OnMenuFlyoutItemClick;
-                    itemGroup.ContextMenu = new ContextMenu() { Items = { groupMenuFlyoutItem } };
+                    EnableLazyContextMenu(itemGroup);
 
                     AutomationProperties.SetName(itemGroup, group.Title);
 
@@ -179,9 +215,7 @@ namespace iNKORE.UI.WPF.Modern.Gallery
                     {
                         var itemInGroup = new NavigationViewItem() { IsEnabled = item.IncludedInBuild, Content = item.Title, Tag = item.UniqueId, DataContext = item, Icon = GetIcon(item.ImageIconPath) };
 
-                        var itemInGroupMenuFlyoutItem = new MenuItem() { Header = $"Copy Link to {item.Title} Sample", Icon = new FontIcon() { Glyph = "\uE8C8", FontSize = 16 }, Tag = item };
-                        itemInGroupMenuFlyoutItem.Click += this.OnMenuFlyoutItemClick;
-                        itemInGroup.ContextMenu = new ContextMenu() { Items = { itemInGroupMenuFlyoutItem } };
+                        EnableLazyContextMenu(itemInGroup);
 
                         itemGroup.MenuItems.Add(itemInGroup);
                         AutomationProperties.SetName(itemInGroup, item.Title);
@@ -217,7 +251,7 @@ namespace iNKORE.UI.WPF.Modern.Gallery
             NavigationViewControl.SelectedItem = _newControlsMenuItem;
         }
 
-        private void OnMenuFlyoutItemClick(object sender, RoutedEventArgs e)
+        private static void OnMenuFlyoutItemClick(object sender, RoutedEventArgs e)
         {
             switch ((sender as MenuItem).Tag)
             {
