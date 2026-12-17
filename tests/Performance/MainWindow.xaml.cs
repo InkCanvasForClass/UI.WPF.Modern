@@ -152,21 +152,28 @@ public partial class MainWindow : Window
 
     private static async Task<double> MeasureWindowStartupAsync(BackdropType backdrop)
     {
+        var watch = Stopwatch.StartNew();
         var window = CreatePerformanceWindow(backdrop);
         var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         RoutedEventHandler loadedHandler = (_, _) => loaded.TrySetResult(true);
         window.Loaded += loadedHandler;
 
-        var watch = Stopwatch.StartNew();
-        window.Show();
-        await loaded.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        await WaitForLayoutAsync(window);
-        watch.Stop();
-
-        window.Loaded -= loadedHandler;
-        window.Close();
-        await WaitForLayoutAsync(window);
-        return watch.Elapsed.TotalMilliseconds;
+        try
+        {
+            window.Show();
+            await loaded.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await WaitForLayoutAsync(window);
+            watch.Stop();
+            return watch.Elapsed.TotalMilliseconds;
+        }
+        finally
+        {
+            window.Loaded -= loadedHandler;
+            if (window.IsVisible)
+            {
+                window.Close();
+            }
+        }
     }
 
     private static Window CreatePerformanceWindow(BackdropType backdrop)
