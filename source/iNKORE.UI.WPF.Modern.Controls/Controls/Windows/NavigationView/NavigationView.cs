@@ -3891,10 +3891,8 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 // in the original.
                 if (indexInPrimary > 0)
                 {
-                    List<int> prevIndexInVector = new List<int>();
-                    prevIndexInVector.Add(nextIndexInPrimary - 1);
-                    var prevOriginalIndexOfPrevPrimaryItem = m_topDataProvider.ConvertPrimaryIndexToIndex(prevIndexInVector);
-                    if (prevOriginalIndexOfPrevPrimaryItem[0] != prevIndexInOriginal)
+                    var prevOriginalIndexOfPrevPrimaryItem = m_topDataProvider.ConvertPrimaryIndexToOriginalIndex(nextIndexInPrimary - 1);
+                    if (prevOriginalIndexOfPrevPrimaryItem != prevIndexInOriginal)
                     {
                         needRearrange = true;
                     }
@@ -3904,10 +3902,8 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 // Check whether items following the selected item are out of order
                 while (!needRearrange && nextIndexInPrimary < (int)primaryListSize)
                 {
-                    List<int> nextIndexInVector = new List<int>();
-                    nextIndexInVector.Add(nextIndexInPrimary);
-                    var originalIndex = m_topDataProvider.ConvertPrimaryIndexToIndex(nextIndexInVector);
-                    if (nextIndexInOriginal != originalIndex[0])
+                    var originalIndex = m_topDataProvider.ConvertPrimaryIndexToOriginalIndex(nextIndexInPrimary);
+                    if (nextIndexInOriginal != originalIndex)
                     {
                         needRearrange = true;
                         break;
