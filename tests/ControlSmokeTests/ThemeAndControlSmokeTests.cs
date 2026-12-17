@@ -949,6 +949,14 @@ public sealed class ThemeAndControlSmokeTests
         // until NavigationView explicitly moves them there. Existing item positions stay at 2.
         items.Insert(0, new object());
         AssertProviderIndex(provider, 3, 2, "after inserting an uninitialized raw item at index zero");
+
+        // Moving the inserted raw item into and out of the primary vector exercises
+        // middle InsertAt/RemoveAt map updates without rebuilding the unaffected prefix.
+        InvokeProvider(provider, "MoveItemsToPrimaryList", new List<int> { 0 });
+        AssertProviderIndex(provider, 3, 3, "after moving the inserted item into the primary vector");
+        InvokeProvider(provider, "MoveItemsOutOfPrimaryList", new List<int> { 0 });
+        AssertProviderIndex(provider, 3, 2, "after moving the inserted item back to overflow");
+
         items.RemoveAt(0);
         AssertProviderIndex(provider, 2, 2, "after removing the uninitialized raw item");
 
