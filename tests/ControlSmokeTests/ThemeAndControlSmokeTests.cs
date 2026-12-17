@@ -50,6 +50,7 @@ public sealed class ThemeAndControlSmokeTests
             RunScenario("RecyclePool owner-aware lookup order", VerifyRecyclePoolOwnerAwareLookup, failures);
             RunScenario("NavigationView split-vector index mapping", VerifyNavigationViewSplitVectorIndexMapping, failures);
             RunScenario("NavigationView bulk split-vector initialization", VerifyNavigationViewBulkInitialization, failures);
+            RunScenario("Frame back stack depth tracks incremental journal changes", VerifyFrameBackStackDepth, failures);
             RunScenario("InfoBarPanel horizontal and vertical layout", VerifyInfoBarPanelLayout, failures);
             RunScenario("ListView runtime elapsed time and memory", VerifyListViewRuntimePerformanceDiagnostics, failures);
 
@@ -151,6 +152,53 @@ public sealed class ThemeAndControlSmokeTests
         WindowHelper.SetAcrylic10Color(window, Colors.CornflowerBlue);
 
         Assert.Same(existingStyle, window.Style);
+    }
+
+    private static void VerifyFrameBackStackDepth()
+    {
+        var frame = new Frame();
+        var window = new Window
+        {
+            Width = 320,
+            Height = 240,
+            Content = frame,
+            ShowInTaskbar = false,
+            ShowActivated = false
+        };
+
+        try
+        {
+            window.Show();
+            PumpDispatcher(window.Dispatcher, 50);
+
+            Assert.True(frame.Navigate(new Page()));
+            PumpDispatcher(window.Dispatcher, 50);
+            Assert.Equal(0, frame.BackStackDepth);
+
+            Assert.True(frame.Navigate(new Page()));
+            PumpDispatcher(window.Dispatcher, 50);
+            Assert.Equal(1, frame.BackStackDepth);
+
+            Assert.True(frame.Navigate(new Page()));
+            PumpDispatcher(window.Dispatcher, 50);
+            Assert.Equal(2, frame.BackStackDepth);
+
+            frame.GoBack();
+            PumpDispatcher(window.Dispatcher, 50);
+            Assert.Equal(1, frame.BackStackDepth);
+
+            frame.Navigate(new Page());
+            PumpDispatcher(window.Dispatcher, 50);
+            Assert.Equal(2, frame.BackStackDepth);
+        }
+        finally
+        {
+            if (window.IsVisible)
+            {
+                window.Close();
+                PumpDispatcher(Application.Current.Dispatcher, 50);
+            }
+        }
     }
 
     private static void VerifyInfoBarPanelLayout()
