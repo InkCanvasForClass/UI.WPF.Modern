@@ -56,7 +56,6 @@ public partial class MainWindow : Window
             report.AppendLine("Unsupported backdrop types are skipped on this Windows version.");
             report.AppendLine();
 
-            var startupSamples = new Dictionary<BackdropType, List<double>>();
             foreach (var backdrop in backdrops)
             {
                 if (!backdrop.IsSupported())
@@ -76,7 +75,6 @@ public partial class MainWindow : Window
                     samples.Add(await MeasureWindowStartupAsync(backdrop));
                 }
 
-                startupSamples.Add(backdrop, samples);
                 report.AppendLine($"{backdrop} startup: {FormatP50P95(samples)}");
             }
 
@@ -86,7 +84,7 @@ public partial class MainWindow : Window
                 StatusText.Text = "Measuring live backdrop switching...";
                 await Task.Yield();
 
-                using var window = CreatePerformanceWindow(switchableBackdrops[0]);
+                var window = CreatePerformanceWindow(switchableBackdrops[0]);
                 window.Show();
                 await WaitForLayoutAsync(window);
 
@@ -134,7 +132,7 @@ public partial class MainWindow : Window
 
     private static async Task<double> MeasureWindowStartupAsync(BackdropType backdrop)
     {
-        using var window = CreatePerformanceWindow(backdrop);
+        var window = CreatePerformanceWindow(backdrop);
         var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         RoutedEventHandler loadedHandler = (_, _) => loaded.TrySetResult(true);
         window.Loaded += loadedHandler;
