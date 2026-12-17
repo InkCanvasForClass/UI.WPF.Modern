@@ -168,7 +168,6 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 if (ScrollViewer is ScrollViewer scrollViewer)
                 {
 
-#if DEBUG
                     if (m_candidateNodes.ContainsKey(element))
                     {
 #if DEBUG
@@ -176,7 +175,6 @@ namespace iNKORE.UI.WPF.Modern.Controls
 #endif
                         return;
                     }
-#endif // _DEBUG
 
                     var node = m_candidates.AddLast(new CandidateInfo(element));
                     m_candidateNodes.Add(element, node);
