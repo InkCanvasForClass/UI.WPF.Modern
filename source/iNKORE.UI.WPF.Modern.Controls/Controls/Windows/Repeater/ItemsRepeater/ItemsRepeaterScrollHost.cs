@@ -70,6 +70,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 }
 
                 m_candidates.Clear();
+                m_candidateNodes.Clear();
                 m_isAnchorElementDirty = true;
 
                 PostArrange?.Invoke(this);
@@ -168,19 +169,17 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 {
 
 #if DEBUG
-                    // We should not be registring the same element twice. Even through it is functionally ok,
-                    // we will end up spending more time during arrange than we must.
-                    // However checking if an element is already in the list every time a new element is registered is worse for perf.
-                    // So, I'm leaving an assert here to catch regression in our code but in release builds we run without the check.
-                    var elem = element;
-                    var i = m_candidates.FindIndex(c => c.Element == elem);
-                    if (i >= 0)
+                    if (m_candidateNodes.ContainsKey(element))
                     {
-                        //Debug.Assert(false);
+#if DEBUG
+                        Debug.Assert(false, "An anchor candidate must not be registered more than once.");
+#endif
+                        return;
                     }
 #endif // _DEBUG
 
-                    m_candidates.Add(new CandidateInfo(element));
+                    var node = m_candidates.AddLast(new CandidateInfo(element));
+                    m_candidateNodes.Add(element, node);
                     m_isAnchorElementDirty = true;
                 }
             }
@@ -188,11 +187,10 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         void IRepeaterScrollingSurface.UnregisterAnchorCandidate(UIElement element)
         {
-            var elem = element;
-            var i = m_candidates.FindIndex(c => c.Element == elem);
-            if (i >= 0)
+            if (m_candidateNodes.TryGetValue(element, out var node))
             {
-                m_candidates.RemoveAt(i);
+                m_candidates.Remove(node);
+                m_candidateNodes.Remove(element);
                 m_isAnchorElementDirty = true;
             }
         }
@@ -502,7 +500,9 @@ namespace iNKORE.UI.WPF.Modern.Controls
             }
         }
 
-        private readonly List<CandidateInfo> m_candidates = new List<CandidateInfo>();
+        private readonly LinkedList<CandidateInfo> m_candidates = new LinkedList<CandidateInfo>();
+        private readonly Dictionary<UIElement, LinkedListNode<CandidateInfo>> m_candidateNodes =
+            new Dictionary<UIElement, LinkedListNode<CandidateInfo>>();
 
         private UIElement m_anchorElement;
         private Rect m_anchorElementRelativeBounds;
