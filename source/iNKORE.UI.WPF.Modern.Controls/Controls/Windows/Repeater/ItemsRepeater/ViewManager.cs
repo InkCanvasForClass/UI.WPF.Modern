@@ -80,7 +80,12 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 // Re-scan only this uncommon ambiguous/stale index to preserve the old
                 // first-child-wins behavior without imposing a scan on normal lookups.
                 m_realizedElementsByIndex.Remove(index);
-                return FindAndCacheRealizedElement(index);
+            }
+            else if (m_nonRealizedIndices.Contains(index))
+            {
+                // NavigationView may probe every source index while calculating overflow.
+                // Remember misses so off-viewport indices do not repeatedly scan all children.
+                return null;
             }
 
             return FindAndCacheRealizedElement(index);
@@ -949,7 +954,12 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
             if (result != null)
             {
+                m_nonRealizedIndices.Remove(index);
                 m_realizedElementsByIndex[index] = result;
+            }
+            else
+            {
+                m_nonRealizedIndices.Add(index);
             }
 
             return result;
@@ -957,6 +967,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         private void RegisterRealizedElement(UIElement element, int index)
         {
+            m_nonRealizedIndices.Remove(index);
             if (m_realizedElementsByIndex.TryGetValue(index, out var existing))
             {
                 if (existing != element)
@@ -974,6 +985,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         private void UnregisterRealizedElement(UIElement element, int index)
         {
+            m_nonRealizedIndices.Remove(index);
             if (m_realizedElementsByIndex.TryGetValue(index, out var existing)
                 && (existing == null || existing == element))
             {
@@ -1025,6 +1037,9 @@ namespace iNKORE.UI.WPF.Modern.Controls
         // Fast path for repeated realized-index lookups. Null values mark duplicate indices
         // and deliberately fall back to a scan to preserve legacy child-order semantics.
         private readonly Dictionary<int, UIElement> m_realizedElementsByIndex = new Dictionary<int, UIElement>();
+        // Cache misses as well as hits: repeated probes for virtualized items otherwise
+        // scan the complete realized child collection every time.
+        private readonly HashSet<int> m_nonRealizedIndices = new HashSet<int>();
 
         // _lastFocusedElement is listed in _pinnedPool.
         // It has to be an element we own (i.e. a direct child).
