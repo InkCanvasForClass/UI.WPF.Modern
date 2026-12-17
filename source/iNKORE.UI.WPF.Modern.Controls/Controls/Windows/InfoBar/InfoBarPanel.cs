@@ -242,17 +242,20 @@ namespace iNKORE.UI.WPF.Modern.Controls.Primitives
                 var childCount = children.Count;
                 for (int i = 0; i < childCount; i++)
                 {
-                    var child = children[i];
-                    var desiredSize = child.DesiredSize;
-                    if (desiredSize.Width != 0 && desiredSize.Height != 0)
+                    var child = children[i] as FrameworkElement;
+                    if (child != null)
                     {
-                        var verticalMargin = InfoBarPanel.GetVerticalOrientationMargin(child);
+                        var desiredSize = child.DesiredSize;
+                        if (desiredSize.Width != 0 && desiredSize.Height != 0)
+                        {
+                            var verticalMargin = InfoBarPanel.GetVerticalOrientationMargin(child);
 
-                        verticalOffset += hasPreviousElement ? verticalMargin.Top : 0;
-                        child.Arrange(new Rect(verticalOrientationPadding.Left + verticalMargin.Left, verticalOffset, desiredSize.Width, desiredSize.Height));
-                        verticalOffset += desiredSize.Height + verticalMargin.Bottom;
+                            verticalOffset += hasPreviousElement ? verticalMargin.Top : 0;
+                            child.Arrange(new Rect(verticalOrientationPadding.Left + verticalMargin.Left, verticalOffset, desiredSize.Width, desiredSize.Height));
+                            verticalOffset += desiredSize.Height + verticalMargin.Bottom;
 
-                        hasPreviousElement = true;
+                            hasPreviousElement = true;
+                        }
                     }
                 }
             }
