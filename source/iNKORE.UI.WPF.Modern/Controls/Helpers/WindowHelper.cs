@@ -254,7 +254,14 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
 
         private static void OnAcrylic10ColorChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
-            OnSystemBackdropTypeChanged(d, e);
+            if (d is Window window &&
+                GetSystemBackdropType(window).GetActualBackdropType() == BackdropType.Acrylic10)
+            {
+                // A tint update only changes the Acrylic 10 native backdrop. Reapplying
+                // the window style, theme handlers and chrome here needlessly invalidates
+                // the Window template and slows down live color/theme adjustments.
+                BackdropHelper.Apply(window, GetSystemBackdropType(window));
+            }
         }
 
         #endregion
