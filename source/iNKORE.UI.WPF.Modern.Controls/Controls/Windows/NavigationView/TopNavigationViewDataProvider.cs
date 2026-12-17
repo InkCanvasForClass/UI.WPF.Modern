@@ -119,22 +119,33 @@ namespace iNKORE.UI.WPF.Modern.Controls
             }
         }
 
+        public int ConvertPrimaryIndexToOriginalIndex(int indexInPrimary)
+        {
+            var vector = GetVector(NavigationViewSplitVectorID.PrimaryList);
+            return vector != null ? vector.IndexToIndexInOriginalVector(indexInPrimary) : -1;
+        }
+
         public List<int> ConvertPrimaryIndexToIndex(List<int> indexesInPrimary)
         {
-            List<int> indexes = null;
-            if (indexesInPrimary.Count > 0)
+            if (indexesInPrimary.Count == 0)
             {
-                var vector = GetVector(NavigationViewSplitVectorID.PrimaryList);
-                if (vector != null)
-                {
-                    // transform PrimaryList index to OrignalVector index
-                    indexes = indexesInPrimary.Select(index =>
-                    {
-                        return vector.IndexToIndexInOriginalVector(index);
-                    }).ToList();
-                }
+                return new List<int>();
             }
-            return indexes ?? new List<int>();
+
+            var vector = GetVector(NavigationViewSplitVectorID.PrimaryList);
+            if (vector == null)
+            {
+                return new List<int>();
+            }
+
+            // Avoid LINQ iterator and repeated List growth in the navigation measure path.
+            var indexes = new List<int>(indexesInPrimary.Count);
+            for (int i = 0; i < indexesInPrimary.Count; i++)
+            {
+                indexes.Add(vector.IndexToIndexInOriginalVector(indexesInPrimary[i]));
+            }
+
+            return indexes;
         }
 
         public int ConvertOriginalIndexToIndex(int originalIndex)
