@@ -31,6 +31,7 @@ public sealed class ThemeAndControlSmokeTests
             var failures = new List<string>();
             RunScenario("Theme/control loading", VerifyThemeResourcesAndControls, failures);
             RunScenario("Nested scroll boundary", VerifyWheelAtBoundaryBubblesWithoutStickingAnimation, failures);
+            RunScenario("ScrollViewer unload cancels pending wheel work", VerifyScrollViewerUnloadedCancelsPendingWheelWork, failures);
             RunScenario("ScrollViewer content viewport cell", VerifyScrollViewerPresenterUsesViewportCell, failures);
             RunScenario("ListView virtualization defaults", VerifyListViewStyleEnablesVirtualizationByDefault, failures);
             RunScenario("ListView virtualization with header/footer", VerifyListViewVirtualizationWithHeaderAndFooter, failures);
@@ -238,6 +239,43 @@ public sealed class ThemeAndControlSmokeTests
             "A wheel event that produces no movement must not leave the viewer in the animating state.");
     }
 
+
+    private static void VerifyScrollViewerUnloadedCancelsPendingWheelWork()
+    {
+        var viewer = new ScrollViewerEx
+        {
+            Width = 180,
+            Height = 120,
+            IsScrollAnimationEnabled = true,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = new Border { Width = 160, Height = 800 }
+        };
+
+        var window = ShowInWindow(viewer, 240, 180);
+        try
+        {
+            Assert.True(viewer.ScrollableHeight > 0);
+            RaiseMouseWheel(viewer, -120);
+
+            // Unload before the coalesced Background dispatcher callback can run.
+            window.Close();
+            PumpDispatcher(viewer.Dispatcher, 50);
+
+            Assert.Equal(0, viewer.VerticalOffset, 1);
+            Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer),
+                "A pending wheel update must not animate a ScrollViewer after it is unloaded.");
+        }
+        finally
+        {
+            if (window.IsVisible)
+            {
+                window.Close();
+            }
+
+            PumpDispatcher(Application.Current.Dispatcher, 50);
+        }
+    }
 
     private static void VerifyScrollViewerPresenterUsesViewportCell()
     {
