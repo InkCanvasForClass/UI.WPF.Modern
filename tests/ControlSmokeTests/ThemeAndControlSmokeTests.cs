@@ -926,7 +926,7 @@ public sealed class ThemeAndControlSmokeTests
         Assert.Equal(4, InvokeProvider<int>(provider, "GetNavigationViewItemCountInPrimaryList"));
         Assert.Equal(2, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 2));
         InvokeProvider(provider, "MoveItemsOutOfPrimaryList", new List<int> { 1 });
-        Assert.Equal(4, InvokeProvider<int>(provider, "GetNavigationViewItemCountInPrimaryList"));
+        Assert.Equal(3, InvokeProvider<int>(provider, "GetNavigationViewItemCountInPrimaryList"));
         AssertProviderIndex(provider, 2, 1, "after moving original item 1 to overflow");
         // The moved item is the first entry in OverflowList, so its split-vector index is zero.
         AssertProviderIndex(provider, 1, 0, "moved item at start of overflow");
