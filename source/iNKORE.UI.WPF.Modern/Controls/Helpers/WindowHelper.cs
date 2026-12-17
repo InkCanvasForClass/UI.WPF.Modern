@@ -415,6 +415,13 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
 
         #endregion
 
+        private static readonly DependencyProperty ModernWindowStyleResourceAppliedProperty =
+            DependencyProperty.RegisterAttached(
+                "ModernWindowStyleResourceApplied",
+                typeof(bool),
+                typeof(WindowHelper),
+                new PropertyMetadata(false));
+
         private static readonly DependencyProperty ModernWindowLoadedInitializationCompletedProperty =
             DependencyProperty.RegisterAttached(
                 "ModernWindowLoadedInitializationCompleted",
@@ -425,7 +432,18 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
         public static void SetWindowStyle(Window window)
         {
             bool isModern = DependencyPropertyHelper.GetValueSource(window, UseModernWindowStyleProperty).BaseValueSource != BaseValueSource.Default && GetUseModernWindowStyle(window);
-       
+
+            if (isModern && (bool)window.GetValue(ModernWindowStyleResourceAppliedProperty))
+            {
+                // Backdrop changes update the attached property and the native chrome.
+                // The Window style resource and lifecycle subscriptions are already in place;
+                // reapplying them would rebuild style resources and repeat native setup.
+                UpdateWindowChrome(window);
+                UpdateShouldDisplayManualBorder(window);
+                return;
+            }
+
+            
             //var backdrop = GetSystemBackdropType(window);
 
             //bool isUseMica = new BackdropType[] { BackdropType.Mica, BackdropType.Tabbed, BackdropType.Acrylic11 }.Contains(backdrop); //DependencyPropertyHelper.GetValueSource(window, SystemBackdropTypeProperty).BaseValueSource != BaseValueSource.Default;
@@ -466,6 +484,7 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
                 window.Closed += OnModernWindowClosed;
 
                 window.SetResourceReference(FrameworkElement.StyleProperty, TheWindowStyleKey);
+                window.SetValue(ModernWindowStyleResourceAppliedProperty, true);
 
                 //if (isUseMica)
                 //{
@@ -515,6 +534,7 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
             {
                 window.Loaded -= OnModernWindowLoaded;
                 window.ClearValue(ModernWindowLoadedInitializationCompletedProperty);
+                window.ClearValue(ModernWindowStyleResourceAppliedProperty);
                 window.ClearValue(FrameworkElement.StyleProperty);
                 window.RemoveDarkMode();
             }
