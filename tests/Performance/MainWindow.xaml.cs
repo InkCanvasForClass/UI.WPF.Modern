@@ -58,6 +58,16 @@ public partial class MainWindow : Window
             report.AppendLine("Unsupported backdrop types are skipped on this Windows version.");
             report.AppendLine();
 
+            StatusText.Text = "Measuring plain WPF window startup...";
+            await Task.Yield();
+            await MeasureWindowStartupAsync(BackdropType.None, useModernStyle: false);
+            var baselineSamples = new List<double>(5);
+            for (int round = 0; round < 5; round++)
+            {
+                baselineSamples.Add(await MeasureWindowStartupAsync(BackdropType.None, useModernStyle: false));
+            }
+            report.AppendLine($"WPF default window startup: {FormatP50P95(baselineSamples)}");
+
             foreach (var backdrop in backdrops)
             {
                 if (!backdrop.IsSupported())
@@ -151,10 +161,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private static async Task<double> MeasureWindowStartupAsync(BackdropType backdrop)
+    private static async Task<double> MeasureWindowStartupAsync(BackdropType backdrop, bool useModernStyle = true)
     {
         var watch = Stopwatch.StartNew();
-        var window = CreatePerformanceWindow(backdrop);
+        var window = CreatePerformanceWindow(backdrop, useModernStyle);
         var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         RoutedEventHandler loadedHandler = (_, _) => loaded.TrySetResult(true);
         window.Loaded += loadedHandler;
@@ -177,7 +187,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private static Window CreatePerformanceWindow(BackdropType backdrop)
+    private static Window CreatePerformanceWindow(BackdropType backdrop, bool useModernStyle = true)
     {
         var window = new Window
         {
@@ -189,8 +199,11 @@ public partial class MainWindow : Window
             WindowStartupLocation = WindowStartupLocation.CenterScreen
         };
 
-        WindowHelper.SetSystemBackdropType(window, backdrop);
-        WindowHelper.SetUseModernWindowStyle(window, true);
+        if (useModernStyle)
+        {
+            WindowHelper.SetSystemBackdropType(window, backdrop);
+            WindowHelper.SetUseModernWindowStyle(window, true);
+        }
 
         var list = new ListBox
         {
