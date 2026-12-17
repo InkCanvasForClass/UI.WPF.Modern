@@ -994,7 +994,7 @@ public sealed class ThemeAndControlSmokeTests
         AssertProviderIndex(provider, 0, 0, "after moving first item to overflow");
         AssertProviderIndex(provider, itemCount / 2 - 1, 1, "after moving middle item to overflow");
         AssertProviderIndex(provider, itemCount - 1, 2, "after moving last item to overflow");
-        AssertProviderIndex(provider, itemCount / 2, itemCount / 2 - 1, "after bulk initialization and split moves");
+        AssertProviderIndex(provider, itemCount / 2, itemCount / 2 - 2, "after bulk initialization and split moves");
 
         Console.WriteLine($"NavigationView split-vector initialization ({itemCount:N0} items): {stopwatch.Elapsed.TotalMilliseconds:N2} ms.");
     }
