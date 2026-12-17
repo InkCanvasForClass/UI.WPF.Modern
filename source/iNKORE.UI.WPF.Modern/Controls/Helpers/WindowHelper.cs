@@ -415,6 +415,13 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
 
         #endregion
 
+        private static readonly DependencyProperty ModernWindowLoadedInitializationCompletedProperty =
+            DependencyProperty.RegisterAttached(
+                "ModernWindowLoadedInitializationCompleted",
+                typeof(bool),
+                typeof(WindowHelper),
+                new PropertyMetadata(false));
+
         public static void SetWindowStyle(Window window)
         {
             bool isModern = DependencyPropertyHelper.GetValueSource(window, UseModernWindowStyleProperty).BaseValueSource != BaseValueSource.Default && GetUseModernWindowStyle(window);
@@ -506,6 +513,8 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
             }
             else
             {
+                window.Loaded -= OnModernWindowLoaded;
+                window.ClearValue(ModernWindowLoadedInitializationCompletedProperty);
                 window.ClearValue(FrameworkElement.StyleProperty);
                 window.RemoveDarkMode();
             }
@@ -551,9 +560,18 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
         {
             if (sender is Window window)
             {
-                // This is needed to fix the issue with the window not being loaded correctly
-                WindowChrome.SetWindowChrome(window, (WindowChrome.GetWindowChrome(window)?.Clone() as WindowChrome) ?? WindowChrome.GetWindowChrome(window));
+                if ((bool)window.GetValue(ModernWindowLoadedInitializationCompletedProperty))
+                {
+                    return;
+                }
 
+                window.SetValue(ModernWindowLoadedInitializationCompletedProperty, true);
+
+                // This is needed once per modern-style activation to initialize the loaded window.
+                // Repeating it for every backdrop change cloned WindowChrome and repeated native
+                // title-bar work even though the HWND and its chrome had not changed.
+                var chrome = WindowChrome.GetWindowChrome(window);
+                WindowChrome.SetWindowChrome(window, (chrome?.Clone() as WindowChrome) ?? chrome);
                 window.RemoveTitleBar();
             }
         }
