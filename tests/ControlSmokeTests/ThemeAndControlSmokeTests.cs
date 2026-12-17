@@ -1049,32 +1049,34 @@ public sealed class ThemeAndControlSmokeTests
             UIElement realized = repeater.GetOrCreateElement(5);
             Assert.Same(realized, repeater.TryGetElement(5));
 
-            // Off-viewport lookups should be negatively cached instead of rescanning
-            // every realized child on each NavigationView overflow probe.
-            Assert.Null(repeater.TryGetElement(99));
+            // Probe just beyond the source. Repeated misses should be cached rather
+            // than rescanning every realized child on each NavigationView overflow probe.
+            const int appendedIndex = 100;
+            Assert.Null(repeater.TryGetElement(appendedIndex));
             var viewManager = typeof(ItemsRepeater)
                 .GetProperty("ViewManager", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .GetValue(repeater)!;
             var nonRealizedIndices = (HashSet<int>)viewManager.GetType()
                 .GetField("m_nonRealizedIndices", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .GetValue(viewManager)!;
-            Assert.Contains(99, nonRealizedIndices);
-            Assert.Null(repeater.TryGetElement(99));
-            Assert.Contains(99, nonRealizedIndices);
+            Assert.Contains(appendedIndex, nonRealizedIndices);
+            Assert.Null(repeater.TryGetElement(appendedIndex));
+            Assert.Contains(appendedIndex, nonRealizedIndices);
 
-            UIElement offscreenAnchor = repeater.GetOrCreateElement(99);
-            Assert.Same(offscreenAnchor, repeater.TryGetElement(99));
-            Assert.DoesNotContain(99, nonRealizedIndices);
+            items.Add(new TextBlock { Text = "Appended after cached miss" });
+            UIElement appendedElement = repeater.GetOrCreateElement(appendedIndex);
+            Assert.Same(appendedElement, repeater.TryGetElement(appendedIndex));
+            Assert.DoesNotContain(appendedIndex, nonRealizedIndices);
 
             items.Insert(0, new TextBlock { Text = "Inserted at the beginning" });
-            Assert.Same(offscreenAnchor, repeater.TryGetElement(100));
+            Assert.Same(appendedElement, repeater.TryGetElement(appendedIndex + 1));
             Assert.Same(realized, repeater.TryGetElement(6));
             Assert.Equal(6, repeater.GetElementIndex(realized));
 
             items.RemoveAt(0);
             Assert.Same(realized, repeater.TryGetElement(5));
             Assert.Equal(5, repeater.GetElementIndex(realized));
-            Assert.Same(offscreenAnchor, repeater.TryGetElement(99));
+            Assert.Same(appendedElement, repeater.TryGetElement(appendedIndex));
 
             items.Clear();
             Assert.Null(repeater.TryGetElement(5));
