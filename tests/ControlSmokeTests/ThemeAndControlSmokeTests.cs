@@ -1049,7 +1049,25 @@ public sealed class ThemeAndControlSmokeTests
             UIElement realized = repeater.GetOrCreateElement(5);
             Assert.Same(realized, repeater.TryGetElement(5));
 
+            // Off-viewport lookups should be negatively cached instead of rescanning
+            // every realized child on each NavigationView overflow probe.
+            Assert.Null(repeater.TryGetElement(99));
+            var viewManager = typeof(ItemsRepeater)
+                .GetProperty("ViewManager", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(repeater)!;
+            var nonRealizedIndices = (HashSet<int>)viewManager.GetType()
+                .GetField("m_nonRealizedIndices", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(viewManager)!;
+            Assert.Contains(99, nonRealizedIndices);
+            Assert.Null(repeater.TryGetElement(99));
+            Assert.Contains(99, nonRealizedIndices);
+
+            UIElement offscreenAnchor = repeater.GetOrCreateElement(99);
+            Assert.Same(offscreenAnchor, repeater.TryGetElement(99));
+            Assert.DoesNotContain(99, nonRealizedIndices);
+
             items.Insert(0, new TextBlock { Text = "Inserted at the beginning" });
+            Assert.Same(offscreenAnchor, repeater.TryGetElement(100));
             Assert.Same(realized, repeater.TryGetElement(6));
             Assert.Equal(6, repeater.GetElementIndex(realized));
 
