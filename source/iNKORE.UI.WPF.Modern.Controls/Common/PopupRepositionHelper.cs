@@ -14,8 +14,11 @@ namespace iNKORE.UI.WPF.Modern.Common
 
             m_popup.Opened += OnPopupOpened;
             m_popup.Closed += OnPopupClosed;
-            m_target.Loaded += OnTargetLoaded;
-            m_target.Unloaded += OnTargetUnloaded;
+            if (m_target is FrameworkElement frameworkElement)
+            {
+                frameworkElement.Loaded += OnTargetLoaded;
+                frameworkElement.Unloaded += OnTargetUnloaded;
+            }
         }
 
         public void Dispose()
@@ -28,8 +31,11 @@ namespace iNKORE.UI.WPF.Modern.Common
             m_isDisposed = true;
             m_popup.Opened -= OnPopupOpened;
             m_popup.Closed -= OnPopupClosed;
-            m_target.Loaded -= OnTargetLoaded;
-            m_target.Unloaded -= OnTargetUnloaded;
+            if (m_target is FrameworkElement frameworkElement)
+            {
+                frameworkElement.Loaded -= OnTargetLoaded;
+                frameworkElement.Unloaded -= OnTargetUnloaded;
+            }
             DetachTargetTracking();
             CancelPendingReposition();
             m_isPopupOpen = false;
@@ -67,9 +73,12 @@ namespace iNKORE.UI.WPF.Modern.Common
             m_popupPosition = default;
         }
 
+        private bool IsTargetLoaded =>
+            m_target is not FrameworkElement frameworkElement || frameworkElement.IsLoaded;
+
         private void AttachTargetTracking()
         {
-            if (m_isDisposed || !m_isPopupOpen || !m_target.IsLoaded)
+            if (m_isDisposed || !m_isPopupOpen || !IsTargetLoaded)
             {
                 return;
             }
