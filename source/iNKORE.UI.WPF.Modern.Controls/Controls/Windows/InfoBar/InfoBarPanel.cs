@@ -250,7 +250,7 @@ namespace iNKORE.UI.WPF.Modern.Controls.Primitives
                         {
                             var verticalMargin = InfoBarPanel.GetVerticalOrientationMargin(child);
 
-                            verticalOffset += hasPreviousElement ? verticalMargin.Top : 0;
+                            verticalOffset += hasPreviousElement ? (float)verticalMargin.Top : 0;
                             child.Arrange(new Rect(verticalOrientationPadding.Left + verticalMargin.Left, verticalOffset, desiredSize.Width, desiredSize.Height));
                             verticalOffset += desiredSize.Height + verticalMargin.Bottom;
 
