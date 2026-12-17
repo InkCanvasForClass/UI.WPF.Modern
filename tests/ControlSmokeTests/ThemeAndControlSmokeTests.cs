@@ -91,11 +91,16 @@ public sealed class ThemeAndControlSmokeTests
             var initializedChrome = WindowChrome.GetWindowChrome(window);
             Assert.NotNull(initializedChrome);
 
-            WindowHelper.SetSystemBackdropType(window, BackdropType.None);
+            WindowHelper.SetSystemBackdropType(window, BackdropType.Acrylic10);
             PumpDispatcher(window.Dispatcher, 50);
 
             Assert.Same(initializedStyle, window.Style);
             Assert.Same(initializedChrome, WindowChrome.GetWindowChrome(window));
+            Assert.Equal(new Thickness(0, 1, 0, 0), initializedChrome.GlassFrameThickness);
+
+            WindowHelper.SetSystemBackdropType(window, BackdropType.Mica);
+            PumpDispatcher(window.Dispatcher, 50);
+            Assert.Equal(new Thickness(-1), initializedChrome.GlassFrameThickness);
         }
         finally
         {
