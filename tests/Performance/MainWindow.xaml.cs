@@ -14,6 +14,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using iNKORE.UI.WPF.Modern.Controls;
 using iNKORE.UI.WPF.Modern.Controls.Primitives;
+using iNKORE.UI.WPF.Modern.Helpers.Styles;
 
 namespace ListViewPerformance;
 
@@ -25,6 +26,153 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+    }
+
+    private async void RunWindowComparison_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isRunning)
+        {
+            return;
+        }
+
+        _isRunning = true;
+        SetOperationButtonsEnabled(false);
+
+        try
+        {
+            var backdrops = new[]
+            {
+                BackdropType.None,
+                BackdropType.Mica,
+                BackdropType.Tabbed,
+                BackdropType.Acrylic,
+                BackdropType.Acrylic10,
+                BackdropType.Acrylic11
+            };
+
+            var report = new StringBuilder();
+            report.AppendLine("Window startup and backdrop switching");
+            report.AppendLine("Startup measures Window construction through Loaded + ApplicationIdle after first layout.");
+            report.AppendLine("Unsupported backdrop types are skipped on this Windows version.");
+            report.AppendLine();
+
+            var startupSamples = new Dictionary<BackdropType, List<double>>();
+            foreach (var backdrop in backdrops)
+            {
+                if (!backdrop.IsSupported())
+                {
+                    report.AppendLine($"{backdrop}: unsupported");
+                    continue;
+                }
+
+                StatusText.Text = $"Measuring {backdrop} window startup...";
+                await Task.Yield();
+
+                // One warm-up window is excluded from the measured samples.
+                await MeasureWindowStartupAsync(backdrop);
+                var samples = new List<double>(5);
+                for (int round = 0; round < 5; round++)
+                {
+                    samples.Add(await MeasureWindowStartupAsync(backdrop));
+                }
+
+                startupSamples.Add(backdrop, samples);
+                report.AppendLine($"{backdrop} startup: {FormatP50P95(samples)}");
+            }
+
+            var switchableBackdrops = backdrops.Where(backdrop => backdrop.IsSupported()).ToArray();
+            if (switchableBackdrops.Length > 0)
+            {
+                StatusText.Text = "Measuring live backdrop switching...";
+                await Task.Yield();
+
+                using var window = CreatePerformanceWindow(switchableBackdrops[0]);
+                window.Show();
+                await WaitForLayoutAsync(window);
+
+                var switchSamples = new Dictionary<BackdropType, List<double>>();
+                foreach (var backdrop in switchableBackdrops)
+                {
+                    var samples = new List<double>(5);
+                    for (int round = 0; round < 5; round++)
+                    {
+                        var watch = Stopwatch.StartNew();
+                        WindowHelper.SetSystemBackdropType(window, backdrop);
+                        await WaitForLayoutAsync(window);
+                        watch.Stop();
+                        samples.Add(watch.Elapsed.TotalMilliseconds);
+                    }
+
+                    switchSamples.Add(backdrop, samples);
+                }
+
+                window.Close();
+                await WaitForLayoutAsync(this);
+
+                report.AppendLine();
+                report.AppendLine("Backdrop property update to ApplicationIdle (includes native backdrop request, excludes compositor presentation):");
+                foreach (var pair in switchSamples)
+                {
+                    report.AppendLine($"{pair.Key} switch: {FormatP50P95(pair.Value)}");
+                }
+            }
+
+            ResultsText.Text = report.ToString();
+            StatusText.Text = "Window/backdrop comparison completed";
+        }
+        catch (Exception ex)
+        {
+            ResultsText.Text = ex.ToString();
+            StatusText.Text = "Window/backdrop comparison failed";
+        }
+        finally
+        {
+            _isRunning = false;
+            SetOperationButtonsEnabled(true);
+        }
+    }
+
+    private static async Task<double> MeasureWindowStartupAsync(BackdropType backdrop)
+    {
+        using var window = CreatePerformanceWindow(backdrop);
+        var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        RoutedEventHandler loadedHandler = (_, _) => loaded.TrySetResult(true);
+        window.Loaded += loadedHandler;
+
+        var watch = Stopwatch.StartNew();
+        window.Show();
+        await loaded.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await WaitForLayoutAsync(window);
+        watch.Stop();
+
+        window.Loaded -= loadedHandler;
+        window.Close();
+        await WaitForLayoutAsync(window);
+        return watch.Elapsed.TotalMilliseconds;
+    }
+
+    private static Window CreatePerformanceWindow(BackdropType backdrop)
+    {
+        var window = new Window
+        {
+            Width = 800,
+            Height = 600,
+            Title = $"Window performance — {backdrop}",
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen
+        };
+
+        WindowHelper.SetSystemBackdropType(window, backdrop);
+        WindowHelper.SetUseModernWindowStyle(window, true);
+
+        var list = new ListBox
+        {
+            ItemsSource = Enumerable.Range(0, 500).Select(index => $"Window content row {index:D4}"),
+            Margin = new Thickness(16)
+        };
+        window.Content = list;
+        return window;
     }
 
     private async void RunComparison_Click(object sender, RoutedEventArgs e)
@@ -160,6 +308,7 @@ public partial class MainWindow : Window
     private void SetOperationButtonsEnabled(bool isEnabled)
     {
         RunComparisonButton.IsEnabled = isEnabled;
+        RunWindowComparisonButton.IsEnabled = isEnabled;
         AppendItemsButton.IsEnabled = isEnabled;
         ClearButton.IsEnabled = isEnabled;
     }
