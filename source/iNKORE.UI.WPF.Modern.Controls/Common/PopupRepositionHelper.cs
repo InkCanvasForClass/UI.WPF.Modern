@@ -11,6 +11,7 @@ namespace iNKORE.UI.WPF.Modern.Common
         {
             m_popup = popup ?? throw new ArgumentNullException(nameof(popup));
             m_target = target ?? throw new ArgumentNullException(nameof(target));
+            m_repositionPopupAction = RepositionPopup;
 
             m_popup.Opened += OnPopupOpened;
             m_popup.Closed += OnPopupClosed;
@@ -135,7 +136,7 @@ namespace iNKORE.UI.WPF.Modern.Common
             // at render priority for the latest settled layout.
             m_pendingReposition = m_target.Dispatcher.BeginInvoke(
                 DispatcherPriority.Render,
-                new Action(RepositionPopup));
+                m_repositionPopupAction);
         }
 
         private void CancelPendingReposition()
@@ -177,5 +178,6 @@ namespace iNKORE.UI.WPF.Modern.Common
         private Point m_popupPosition;
         private Window m_hostWindow;
         private DispatcherOperation m_pendingReposition;
+        private readonly Action m_repositionPopupAction;
     }
 }
