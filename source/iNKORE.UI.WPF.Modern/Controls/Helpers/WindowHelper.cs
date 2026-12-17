@@ -225,9 +225,11 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
                     BackdropHelper.Remove(window);
                 }
 
+                // SetWindowStyle updates WindowChrome for both initial activation and
+                // already-initialized windows. Applying the native backdrop does not change
+                // chrome, so a second UpdateWindowChrome call here only repeats the work.
                 SetWindowStyle(window);
                 BackdropHelper.Apply(window, GetSystemBackdropType(window));
-                UpdateWindowChrome(window);
             }
         }
 
