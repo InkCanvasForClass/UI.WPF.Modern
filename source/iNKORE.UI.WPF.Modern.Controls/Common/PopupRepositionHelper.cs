@@ -124,7 +124,7 @@ namespace iNKORE.UI.WPF.Modern.Common
 
         private void ScheduleReposition()
         {
-            if (m_isDisposed || !m_isPopupOpen || !m_target.IsLoaded ||
+            if (m_isDisposed || !m_isPopupOpen || !IsTargetLoaded ||
                 m_pendingReposition?.Status == DispatcherOperationStatus.Pending)
             {
                 return;
@@ -151,7 +151,7 @@ namespace iNKORE.UI.WPF.Modern.Common
         private void RepositionPopup()
         {
             m_pendingReposition = null;
-            if (m_isDisposed || !m_isPopupOpen || !m_target.IsLoaded)
+            if (m_isDisposed || !m_isPopupOpen || !IsTargetLoaded)
             {
                 return;
             }
