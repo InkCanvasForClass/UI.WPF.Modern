@@ -101,6 +101,34 @@ public sealed class ThemeAndControlSmokeTests
             WindowHelper.SetSystemBackdropType(window, BackdropType.Mica);
             PumpDispatcher(window.Dispatcher, 50);
             Assert.Equal(new Thickness(-1), initializedChrome.GlassFrameThickness);
+
+            // Exercise every supported backdrop selection through the same live window.
+            // Switching materials must update native chrome without replacing the WPF style
+            // or allocating a new WindowChrome instance.
+            var backdropTypes = new[]
+            {
+                BackdropType.None,
+                BackdropType.Mica,
+                BackdropType.Acrylic10,
+                BackdropType.Acrylic11,
+                BackdropType.Acrylic,
+                BackdropType.Tabbed
+            };
+
+            foreach (var backdropType in backdropTypes)
+            {
+                WindowHelper.SetSystemBackdropType(window, backdropType);
+                PumpDispatcher(window.Dispatcher, 25);
+
+                Assert.Same(initializedStyle, window.Style);
+                Assert.Same(initializedChrome, WindowChrome.GetWindowChrome(window));
+
+                var actualBackdrop = backdropType.GetActualBackdropType();
+                var expectedGlassFrame = actualBackdrop == BackdropType.Acrylic10
+                    ? new Thickness(0, 1, 0, 0)
+                    : new Thickness(-1);
+                Assert.Equal(expectedGlassFrame, initializedChrome.GlassFrameThickness);
+            }
         }
         finally
         {
