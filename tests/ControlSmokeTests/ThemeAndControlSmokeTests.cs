@@ -919,13 +919,16 @@ public sealed class ThemeAndControlSmokeTests
         InvokeProvider(provider, "SetDataSource", items);
 
         Assert.Equal(4, InvokeProvider<int>(provider, "GetNavigationViewItemCountInTopNav"));
+        Assert.Equal(4, InvokeProvider<int>(provider, "GetNavigationViewItemCountInPrimaryList"));
         Assert.Equal(2, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 2));
         InvokeProvider(provider, "MoveItemsOutOfPrimaryList", new List<int> { 1 });
+        Assert.Equal(4, InvokeProvider<int>(provider, "GetNavigationViewItemCountInPrimaryList"));
         AssertProviderIndex(provider, 2, 1, "after moving original item 1 to overflow");
         // The moved item is the first entry in OverflowList, so its split-vector index is zero.
         AssertProviderIndex(provider, 1, 0, "moved item at start of overflow");
 
         InvokeProvider(provider, "MoveItemsToPrimaryList", new List<int> { 1 });
+        Assert.Equal(4, InvokeProvider<int>(provider, "GetNavigationViewItemCountInPrimaryList"));
         for (int index = 0; index < 4; index++)
         {
             InvokeProvider(provider, "UpdateWidthForPrimaryItem", index, (index + 1) * 10d);
@@ -970,6 +973,7 @@ public sealed class ThemeAndControlSmokeTests
         Assert.Equal(4, InvokeProvider<int>(provider, "GetNavigationViewItemCountInTopNav"));
 
         items.Clear();
+        Assert.Equal(0, InvokeProvider<int>(provider, "GetNavigationViewItemCountInPrimaryList"));
         Assert.Equal(0, InvokeProvider<int>(provider, "GetPrimaryListSize"));
         Assert.Equal(0, InvokeProvider<int>(provider, "GetNavigationViewItemCountInTopNav"));
         Assert.Equal(-1, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 0));
