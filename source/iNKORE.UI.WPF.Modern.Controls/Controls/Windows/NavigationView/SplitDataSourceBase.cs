@@ -92,7 +92,9 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 return;
             }
 
-            int firstAffected = FindFirstOriginalIndexGreaterThan(indexInOriginalVector);
+            // Existing items at the insertion index also move right, so include
+            // the first equal raw index in the shifted suffix.
+            int firstAffected = FindFirstOriginalIndexAtOrAfter(indexInOriginalVector);
             // Shift keys upward from the end so a new key cannot collide with an
             // old key that has not been removed yet.
             for (int i = m_indexesInOriginalVector.Count - 1; i >= firstAffected; i--)
@@ -201,6 +203,26 @@ namespace iNKORE.UI.WPF.Modern.Controls
             {
                 int middle = low + ((high - low) / 2);
                 if (m_indexesInOriginalVector[middle] <= originalIndex)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
+
+            return low;
+        }
+
+        private int FindFirstOriginalIndexAtOrAfter(int originalIndex)
+        {
+            int low = 0;
+            int high = m_indexesInOriginalVector.Count;
+            while (low < high)
+            {
+                int middle = low + ((high - low) / 2);
+                if (m_indexesInOriginalVector[middle] < originalIndex)
                 {
                     low = middle + 1;
                 }
