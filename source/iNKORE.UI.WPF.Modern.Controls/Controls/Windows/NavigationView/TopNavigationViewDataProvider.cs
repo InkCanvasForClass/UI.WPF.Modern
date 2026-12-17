@@ -176,15 +176,22 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         public int GetNavigationViewItemCountInPrimaryList()
         {
-            int count = 0;
-            for (int i = 0; i < Size(); i++)
+            if (!m_isPrimaryNavigationViewItemCountCacheValid)
             {
-                if (IsItemInPrimaryList(i) && IsContainerNavigationViewItem(i))
+                int count = 0;
+                for (int i = 0; i < Size(); i++)
                 {
-                    count++;
+                    if (IsItemInPrimaryList(i) && IsContainerNavigationViewItem(i))
+                    {
+                        count++;
+                    }
                 }
+
+                m_cachedPrimaryNavigationViewItemCount = count;
+                m_isPrimaryNavigationViewItemCountCacheValid = true;
             }
-            return count;
+
+            return m_cachedPrimaryNavigationViewItemCount;
         }
 
         public int GetNavigationViewItemCountInTopNav()
@@ -286,6 +293,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
         private void OnDataSourceChanged(object sender, NotifyCollectionChangedEventArgs args)
         {
             InvalidateOverflowWidthCache();
+            InvalidatePrimaryNavigationViewItemCountCache();
 
             switch (args.Action)
             {
@@ -351,11 +359,17 @@ namespace iNKORE.UI.WPF.Modern.Controls
             NavigationViewSplitVectorID newVectorID)
         {
             InvalidateOverflowWidthCache();
+            InvalidatePrimaryNavigationViewItemCountCache();
         }
 
         private void InvalidateOverflowWidthCache()
         {
             m_isOverflowItemWidthCacheValid = false;
+        }
+
+        private void InvalidatePrimaryNavigationViewItemCountCache()
+        {
+            m_isPrimaryNavigationViewItemCountCacheValid = false;
         }
 
         private void ChangeDataSource(ItemsSourceView newValue)
@@ -372,6 +386,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
                 Clear();
                 InvalidateOverflowWidthCache();
+                InvalidatePrimaryNavigationViewItemCountCache();
 
                 m_dataSource = newValue;
                 SyncAndInitVectorFlagsWithID(NavigationViewSplitVectorID.NotInitialized, DefaultAttachedData());
@@ -456,5 +471,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
         double m_overflowButtonCachedWidth;
         double m_cachedOverflowItemWidth;
         bool m_isOverflowItemWidthCacheValid;
+        int m_cachedPrimaryNavigationViewItemCount;
+        bool m_isPrimaryNavigationViewItemCountCacheValid;
     }
 }
