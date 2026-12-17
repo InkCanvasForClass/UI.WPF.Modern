@@ -257,6 +257,8 @@ public sealed class ThemeAndControlSmokeTests
         var window = ShowInWindow(viewer, 240, 180);
         try
         {
+            // Keep this test independent from static setting changes made by other scenarios.
+            ScrollViewerEx.IsGlobalScrollAnimationEnabled = true;
             Assert.True(viewer.ScrollableHeight > 0);
             RaiseMouseWheel(viewer, -120);
 
@@ -527,6 +529,7 @@ public sealed class ThemeAndControlSmokeTests
 
     private static void VerifyScrollAnimationCanBeDisabledAndRapidWheelInputConverges()
     {
+        bool originalGlobalSetting = ScrollViewerEx.IsGlobalScrollAnimationEnabled;
         var viewer = new ScrollViewerEx
         {
             Width = 300,
@@ -578,11 +581,11 @@ public sealed class ThemeAndControlSmokeTests
                 "A completed animation must clear the in-progress state.");
 
             double disableDuringAnimationStart = viewer.VerticalOffset;
-            RaiseMouseWheel(viewer, -120);
-            PumpDispatcher(viewer.Dispatcher, 20);
+            double disableDuringAnimationTarget = Math.Min(viewer.ScrollableHeight, disableDuringAnimationStart + 120);
+            Assert.True(viewer.ChangeView(null, disableDuringAnimationTarget, null, disableAnimation: false),
+                "An explicit animated ChangeView should start the animation synchronously.");
             Assert.True(ScrollViewerBehavior.GetIsAnimating(viewer),
                 "The viewer should be animating before the local setting is disabled.");
-            double disableDuringAnimationTarget = Math.Min(viewer.ScrollableHeight, disableDuringAnimationStart + 120);
             viewer.IsScrollAnimationEnabled = false;
             Assert.False(ScrollViewerBehavior.GetIsAnimating(viewer),
                 "Disabling the local setting during an animation must finish it immediately.");
@@ -593,7 +596,7 @@ public sealed class ThemeAndControlSmokeTests
             Assert.Equal(disableDuringAnimationTarget, viewer.VerticalOffset, 2);
             viewer.IsScrollAnimationEnabled = true;
 
-            bool originalGlobalSetting = ScrollViewerEx.IsGlobalScrollAnimationEnabled;
+            bool globalSettingBeforeGlobalChecks = ScrollViewerEx.IsGlobalScrollAnimationEnabled;
             try
             {
                 ScrollViewerEx.IsGlobalScrollAnimationEnabled = true;
@@ -623,13 +626,14 @@ public sealed class ThemeAndControlSmokeTests
             }
             finally
             {
-                ScrollViewerEx.IsGlobalScrollAnimationEnabled = originalGlobalSetting;
+                ScrollViewerEx.IsGlobalScrollAnimationEnabled = globalSettingBeforeGlobalChecks;
             }
         }
         finally
         {
             window.Close();
             PumpDispatcher(Application.Current.Dispatcher, 50);
+            ScrollViewerEx.IsGlobalScrollAnimationEnabled = originalGlobalSetting;
         }
     }
 
