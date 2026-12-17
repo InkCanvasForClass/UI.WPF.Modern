@@ -11,9 +11,11 @@ using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using System.Windows.Shell;
 using iNKORE.UI.WPF.Modern.Controls;
 using iNKORE.UI.WPF.Modern.Controls.Helpers;
 using iNKORE.UI.WPF.Modern.Controls.Primitives;
+using iNKORE.UI.WPF.Modern.Helpers.Styles;
 using Xunit;
 using WpfListViewItem = System.Windows.Controls.ListViewItem;
 using WpfListView = System.Windows.Controls.ListView;
@@ -31,6 +33,7 @@ public sealed class ThemeAndControlSmokeTests
             var failures = new List<string>();
             RunScenario("Theme/control loading", VerifyThemeResourcesAndControls, failures);
             RunScenario("Acrylic tint update avoids window style reset", VerifyAcrylicTintUpdateDoesNotResetWindowStyle, failures);
+            RunScenario("Backdrop changes reuse initialized window style and chrome", VerifyBackdropChangesReuseWindowStyleAndChrome, failures);
             RunScenario("Nested scroll boundary", VerifyWheelAtBoundaryBubblesWithoutStickingAnimation, failures);
             RunScenario("ScrollViewer unload cancels pending wheel work", VerifyScrollViewerUnloadedCancelsPendingWheelWork, failures);
             RunScenario("ScrollViewer content viewport cell", VerifyScrollViewerPresenterUsesViewportCell, failures);
@@ -64,6 +67,43 @@ public sealed class ThemeAndControlSmokeTests
         catch (Exception exception)
         {
             failures.Add($"{name}: {exception}");
+        }
+    }
+
+    private static void VerifyBackdropChangesReuseWindowStyleAndChrome()
+    {
+        var window = new Window
+        {
+            Width = 420,
+            Height = 280,
+            Content = new Grid(),
+            ShowInTaskbar = false,
+            ShowActivated = false
+        };
+
+        try
+        {
+            WindowHelper.SetUseModernWindowStyle(window, true);
+            window.Show();
+            PumpDispatcher(window.Dispatcher, 100);
+
+            var initializedStyle = window.Style;
+            var initializedChrome = WindowChrome.GetWindowChrome(window);
+            Assert.NotNull(initializedChrome);
+
+            WindowHelper.SetSystemBackdropType(window, BackdropType.None);
+            PumpDispatcher(window.Dispatcher, 50);
+
+            Assert.Same(initializedStyle, window.Style);
+            Assert.Same(initializedChrome, WindowChrome.GetWindowChrome(window));
+        }
+        finally
+        {
+            if (window.IsVisible)
+            {
+                window.Close();
+                PumpDispatcher(Application.Current.Dispatcher, 50);
+            }
         }
     }
 
