@@ -48,6 +48,10 @@ namespace iNKORE.UI.WPF.Modern.Gallery
         private NavigationViewItem _allControlsMenuItem;
         private NavigationViewItem _newControlsMenuItem;
         private NavigationViewItem _designMenuItem;
+        private readonly Dictionary<string, (NavigationViewItem Group, NavigationViewItem Item)> _navigationItemsById =
+            new Dictionary<string, (NavigationViewItem Group, NavigationViewItem Item)>(StringComparer.Ordinal);
+        private ControlInfoDataItem _iconographyItem;
+        private ControlInfoDataItem _typographyItem;
 
         public static NavigationRootPage GetForElement(object obj)
         {
@@ -131,25 +135,14 @@ namespace iNKORE.UI.WPF.Modern.Gallery
 
         public void EnsureNavigationSelection(string id)
         {
-            foreach (object rawGroup in this.NavigationView.MenuItems)
+            if (id == null || !_navigationItemsById.TryGetValue(id, out var target))
             {
-                if (rawGroup is NavigationViewItem group)
-                {
-                    foreach (object rawItem in group.MenuItems)
-                    {
-                        if (rawItem is NavigationViewItem item)
-                        {
-                            if ((string)item.Tag == id)
-                            {
-                                group.IsExpanded = true;
-                                NavigationView.SelectedItem = item;
-                                item.IsSelected = true;
-                                return;
-                            }
-                        }
-                    }
-                }
+                return;
             }
+
+            target.Group.IsExpanded = true;
+            NavigationView.SelectedItem = target.Item;
+            target.Item.IsSelected = true;
         }
 
         private static readonly ContextMenuEventHandler s_contextMenuOpeningHandler = OnNavigationItemContextMenuOpening;
@@ -182,7 +175,7 @@ namespace iNKORE.UI.WPF.Modern.Gallery
             var menuItem = new MenuItem
             {
                 Header = header,
-                Icon = new FontIcon { Glyph = "\\uE8C8", FontSize = 16 },
+                Icon = new FontIcon { Glyph = "\uE8C8", FontSize = 16 },
                 Tag = data
             };
             menuItem.Click += OnMenuFlyoutItemClick;
@@ -222,6 +215,22 @@ namespace iNKORE.UI.WPF.Modern.Gallery
 
                         itemGroup.MenuItems.Add(itemInGroup);
                         AutomationProperties.SetName(itemInGroup, item.Title);
+
+                        // Build the lookup once with the navigation tree instead of scanning
+                        // every group and item when an external selection is requested.
+                        if (item.UniqueId != null)
+                        {
+                            _navigationItemsById.TryAdd(item.UniqueId, (itemGroup, itemInGroup));
+                        }
+
+                        if (item.UniqueId == "Iconography")
+                        {
+                            _iconographyItem = item;
+                        }
+                        else if (item.UniqueId == "Typography")
+                        {
+                            _typographyItem = item;
+                        }
                     }
 
                     NavigationViewControl.MenuItems.Add(itemGroup);
@@ -334,15 +343,9 @@ namespace iNKORE.UI.WPF.Modern.Gallery
                     if (_lastItem?.ToString() == iconographyId) return;
                     _lastItem = iconographyId;
 
-                    // Find Iconography item from the data source
-                    var iconographyItem = ControlInfoDataSource.Instance.Realms
-                        .SelectMany(r => r.Groups)
-                        .SelectMany(g => g.Items)
-                        .FirstOrDefault(i => i.UniqueId == "Iconography");
-
-                    if (iconographyItem != null)
+                    if (_iconographyItem != null)
                     {
-                        rootFrame.Navigate(ItemPage.Create(iconographyItem));
+                        rootFrame.Navigate(ItemPage.Create(_iconographyItem));
                     }
                 }
                 else if (selectedItem?.Tag?.ToString() == "Typography")
@@ -352,15 +355,9 @@ namespace iNKORE.UI.WPF.Modern.Gallery
                     if (_lastItem?.ToString() == typographyId) return;
                     _lastItem = typographyId;
 
-                    // Find Typography item from the data source
-                    var typographyItem = ControlInfoDataSource.Instance.Realms
-                        .SelectMany(r => r.Groups)
-                        .SelectMany(g => g.Items)
-                        .FirstOrDefault(i => i.UniqueId == "Typography");
-
-                    if (typographyItem != null)
+                    if (_typographyItem != null)
                     {
-                        rootFrame.Navigate(ItemPage.Create(typographyItem));
+                        rootFrame.Navigate(ItemPage.Create(_typographyItem));
                     }
                 }
                 else
