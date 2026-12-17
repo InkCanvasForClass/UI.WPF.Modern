@@ -195,16 +195,19 @@ namespace iNKORE.UI.WPF.Modern.Gallery
             // Get the Design item from XAML
             _designMenuItem = DesignItem;
 
-            foreach(var realm in ControlInfoDataSource.Instance.Realms)
+            foreach (var realm in ControlInfoDataSource.Instance.Realms)
             {
-                var isRealmVisible = realm.IsVisible;
+                // Hidden realms are not part of the navigation tree. Skip them before
+                // allocating their group/item containers, icons, and event subscriptions.
+                if (!realm.IsVisible)
+                {
+                    continue;
+                }
 
-                if (isRealmVisible) NavigationViewControl.MenuItems.Add(new NavigationViewItemHeader() { Content = realm.Title.ToUpper() });
+                NavigationViewControl.MenuItems.Add(new NavigationViewItemHeader() { Content = realm.Title.ToUpper() });
 
                 foreach (var group in realm.Groups.OrderBy(i => i.Title))
                 {
-                    var isGroupVisible = realm.IsVisible && true; // Implement group-level visibility if needed
-
                     var itemGroup = new NavigationViewItem() { Content = group.Title, Tag = group.UniqueId, DataContext = group, Icon = GetIcon(group.ImageIconPath) };
 
                     EnableLazyContextMenu(itemGroup);
@@ -221,7 +224,7 @@ namespace iNKORE.UI.WPF.Modern.Gallery
                         AutomationProperties.SetName(itemInGroup, item.Title);
                     }
 
-                    if (isGroupVisible) NavigationViewControl.MenuItems.Add(itemGroup);
+                    NavigationViewControl.MenuItems.Add(itemGroup);
 
                     if (group.UniqueId == "AllControls")
                     {
@@ -266,7 +269,7 @@ namespace iNKORE.UI.WPF.Modern.Gallery
 
         private static IconElement GetIcon(string imagePath)
         {
-            return imagePath.ToLowerInvariant().EndsWith(".png") ?
+            return imagePath.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ?
                         (IconElement)new BitmapIcon() { UriSource = new Uri(imagePath, UriKind.RelativeOrAbsolute), ShowAsMonochrome = false } :
                         (IconElement)new FontIcon()
                         {
