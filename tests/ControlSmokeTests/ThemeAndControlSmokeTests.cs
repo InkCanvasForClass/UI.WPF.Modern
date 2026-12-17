@@ -156,7 +156,7 @@ public sealed class ThemeAndControlSmokeTests
 
     private static void VerifyFrameBackStackDepth()
     {
-        var frame = new Frame();
+        var frame = new iNKORE.UI.WPF.Modern.Controls.Frame();
         var window = new Window
         {
             Width = 320,
@@ -171,15 +171,15 @@ public sealed class ThemeAndControlSmokeTests
             window.Show();
             PumpDispatcher(window.Dispatcher, 50);
 
-            Assert.True(frame.Navigate(new Page()));
+            Assert.True(frame.Navigate(new iNKORE.UI.WPF.Modern.Controls.Page()));
             PumpDispatcher(window.Dispatcher, 50);
             Assert.Equal(0, frame.BackStackDepth);
 
-            Assert.True(frame.Navigate(new Page()));
+            Assert.True(frame.Navigate(new iNKORE.UI.WPF.Modern.Controls.Page()));
             PumpDispatcher(window.Dispatcher, 50);
             Assert.Equal(1, frame.BackStackDepth);
 
-            Assert.True(frame.Navigate(new Page()));
+            Assert.True(frame.Navigate(new iNKORE.UI.WPF.Modern.Controls.Page()));
             PumpDispatcher(window.Dispatcher, 50);
             Assert.Equal(2, frame.BackStackDepth);
 
@@ -187,7 +187,7 @@ public sealed class ThemeAndControlSmokeTests
             PumpDispatcher(window.Dispatcher, 50);
             Assert.Equal(1, frame.BackStackDepth);
 
-            frame.Navigate(new Page());
+            frame.Navigate(new iNKORE.UI.WPF.Modern.Controls.Page());
             PumpDispatcher(window.Dispatcher, 50);
             Assert.Equal(2, frame.BackStackDepth);
         }
