@@ -93,7 +93,9 @@ namespace iNKORE.UI.WPF.Modern.Controls
             }
 
             int firstAffected = FindFirstOriginalIndexGreaterThan(indexInOriginalVector);
-            for (int i = firstAffected; i < m_indexesInOriginalVector.Count; i++)
+            // Shift keys upward from the end so a new key cannot collide with an
+            // old key that has not been removed yet.
+            for (int i = m_indexesInOriginalVector.Count - 1; i >= firstAffected; i--)
             {
                 int oldIndex = m_indexesInOriginalVector[i];
                 m_positionsByOriginalIndex.Remove(oldIndex);
