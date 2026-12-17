@@ -42,6 +42,7 @@ public sealed class ThemeAndControlSmokeTests
             RunScenario("Duplicate ChangeView destination", VerifyDuplicateChangeViewDoesNotRestartAnimation, failures);
             RunScenario("DataGrid row/column virtualization", VerifyDataGridRowAndColumnVirtualization, failures);
             RunScenario("ItemsRepeater realized-index cache and collection changes", VerifyItemsRepeaterRealizedIndexCache, failures);
+            RunScenario("ItemsRepeaterScrollHost anchor candidate indexing", VerifyItemsRepeaterScrollHostAnchorCandidateIndex, failures);
             RunScenario("RecyclePool owner-aware lookup order", VerifyRecyclePoolOwnerAwareLookup, failures);
             RunScenario("NavigationView split-vector index mapping", VerifyNavigationViewSplitVectorIndexMapping, failures);
             RunScenario("NavigationView bulk split-vector initialization", VerifyNavigationViewBulkInitialization, failures);
@@ -1030,6 +1031,51 @@ public sealed class ThemeAndControlSmokeTests
                 candidate.GetParameters().Length == arguments.Length);
         Assert.NotNull(method);
         return (T)method!.Invoke(provider, arguments)!;
+    }
+
+    private static void VerifyItemsRepeaterScrollHostAnchorCandidateIndex()
+    {
+        var host = new ItemsRepeaterScrollHost
+        {
+            HorizontalAnchorRatio = 0.5,
+            ScrollViewer = new ScrollViewer()
+        };
+
+        var surface = typeof(ItemsRepeaterScrollHost).GetInterfaces()
+            .Single(type => type.Name == "IRepeaterScrollingSurface");
+        var register = surface.GetMethod("RegisterAnchorCandidate")!;
+        var unregister = surface.GetMethod("UnregisterAnchorCandidate")!;
+
+        var first = new Border();
+        var second = new Border();
+        register.Invoke(host, new object[] { first });
+        register.Invoke(host, new object[] { second });
+
+        var candidates = typeof(ItemsRepeaterScrollHost)
+            .GetField("m_candidates", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(host)!;
+        var candidateNodes = typeof(ItemsRepeaterScrollHost)
+            .GetField("m_candidateNodes", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(host)!;
+        int CandidateCount(object collection) =>
+            (int)collection.GetType().GetProperty("Count")!.GetValue(collection)!;
+
+        Assert.Equal(2, CandidateCount(candidates));
+        Assert.Equal(2, CandidateCount(candidateNodes));
+
+        unregister.Invoke(host, new object[] { first });
+        Assert.Equal(1, CandidateCount(candidates));
+        Assert.Equal(1, CandidateCount(candidateNodes));
+
+        // Re-registering after removal must create a fresh node and preserve list order.
+        register.Invoke(host, new object[] { first });
+        Assert.Equal(2, CandidateCount(candidates));
+        Assert.Equal(2, CandidateCount(candidateNodes));
+
+        unregister.Invoke(host, new object[] { second });
+        unregister.Invoke(host, new object[] { first });
+        Assert.Equal(0, CandidateCount(candidates));
+        Assert.Equal(0, CandidateCount(candidateNodes));
     }
 
     private static void VerifyItemsRepeaterRealizedIndexCache()
