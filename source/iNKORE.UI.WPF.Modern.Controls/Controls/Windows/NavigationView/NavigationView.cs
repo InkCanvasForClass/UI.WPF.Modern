@@ -3728,7 +3728,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 }
                 else
                 {
-                    var movableItems = FindMovableItemsRecoverToPrimaryList(availableSize.Width - desiredWidth, new List<int>()/*includeItems*/);
+                    var movableItems = FindMovableItemsRecoverToPrimaryList(availableSize.Width - desiredWidth);
                     m_topDataProvider.MoveItemsToPrimaryList(movableItems);
                 }
             }
@@ -3804,13 +3804,13 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
                 // calculate items to be removed from primary because a overflow item is selected. 
                 // SelectedItem is assumed to be removed from primary first, then added it back if it should not be removed
-                var itemsToBeRemoved = FindMovableItemsToBeRemovedFromPrimaryList(widthAtLeastToBeRemoved, new List<int>() /*excludeItems*/);
+                var itemsToBeRemoved = FindMovableItemsToBeRemovedFromPrimaryList(widthAtLeastToBeRemoved);
 
                 // calculate the size to be removed
                 var toBeRemovedItemWidth = m_topDataProvider.CalculateWidthForItems(itemsToBeRemoved);
 
                 var widthAvailableToRecover = toBeRemovedItemWidth - widthAtLeastToBeRemoved;
-                var itemsToBeAdded = FindMovableItemsRecoverToPrimaryList(widthAvailableToRecover, new List<int> { selectedOverflowItemIndex }/*includeItems*/);
+                var itemsToBeAdded = FindMovableItemsRecoverToPrimaryList(widthAvailableToRecover, selectedOverflowItemIndex);
 
                 CollectionHelper.unique_push_back(itemsToBeAdded, selectedOverflowItemIndex);
 
@@ -3938,7 +3938,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
             var widthAtLeastToBeRemoved = desiredWidth - availableSize.Width;
             if (widthAtLeastToBeRemoved > 0)
             {
-                var itemToBeRemoved = FindMovableItemsToBeRemovedFromPrimaryList(widthAtLeastToBeRemoved, new List<int> { selectedItemIndex });
+                var itemToBeRemoved = FindMovableItemsToBeRemovedFromPrimaryList(widthAtLeastToBeRemoved, selectedItemIndex);
 
                 // At least one item is kept on primary list
                 KeepAtLeastOneItemInPrimaryList(itemToBeRemoved, false/*shouldKeepFirst*/);
@@ -3949,24 +3949,24 @@ namespace iNKORE.UI.WPF.Modern.Controls
             }
         }
 
-        List<int> FindMovableItemsRecoverToPrimaryList(double availableWidth, List<int> includeItems)
+        List<int> FindMovableItemsRecoverToPrimaryList(double availableWidth, int includeItem = s_itemNotFound)
         {
             List<int> toBeMoved = new List<int>();
 
             var size = m_topDataProvider.Size();
 
-            // Included Items take high priority, all of them are included in recovery list
-            foreach (var index in includeItems)
+            // A selected overflow item takes priority and is included first.
+            if (includeItem != s_itemNotFound)
             {
-                var width = m_topDataProvider.GetWidthForItem(index);
-                toBeMoved.Add(index);
+                var width = m_topDataProvider.GetWidthForItem(includeItem);
+                toBeMoved.Add(includeItem);
                 availableWidth -= width;
             }
 
             int i = 0;
             while (i < size && availableWidth > 0)
             {
-                if (!m_topDataProvider.IsItemInPrimaryList(i) && !CollectionHelper.contains(includeItems, i))
+                if (!m_topDataProvider.IsItemInPrimaryList(i) && i != includeItem)
                 {
                     var width = m_topDataProvider.GetWidthForItem(i);
                     if (availableWidth >= width)
@@ -3991,7 +3991,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
             return toBeMoved;
         }
 
-        List<int> FindMovableItemsToBeRemovedFromPrimaryList(double widthAtLeastToBeRemoved, List<int> excludeItems)
+        List<int> FindMovableItemsToBeRemovedFromPrimaryList(double widthAtLeastToBeRemoved, int excludeItem = s_itemNotFound)
         {
             List<int> toBeMoved = new List<int>();
 
@@ -4000,7 +4000,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
             {
                 if (m_topDataProvider.IsItemInPrimaryList(i))
                 {
-                    if (!CollectionHelper.contains(excludeItems, i))
+                    if (i != excludeItem)
                     {
                         var width = m_topDataProvider.GetWidthForItem(i);
                         toBeMoved.Add(i);
