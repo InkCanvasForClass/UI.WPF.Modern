@@ -1,10 +1,12 @@
 using System;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using iNKORE.UI.WPF.Modern.Common;
 
 namespace iNKORE.UI.WPF.Modern.Controls
 {
@@ -44,6 +46,33 @@ namespace iNKORE.UI.WPF.Modern.Controls
         private bool _updatingTemplate;
         private Color _colorWhenOpened;
         private Window _ownerWindow;
+        private static readonly ControlStrings StringResources = new ControlStrings(typeof(ColorPicker), ModernControlCategory.Windows);
+
+        public string ColorLabel => StringResources.GetLocalizedStringResource("ColorPickerColorLabel");
+        public string OpacityLabel => StringResources.GetLocalizedStringResource("ColorPickerOpacityLabel");
+        public string HexLabel => StringResources.GetLocalizedStringResource("ColorPickerHexLabel");
+        public string PresetsLabel => StringResources.GetLocalizedStringResource("ColorPickerPresetsLabel");
+        public string RecentColorsLabel => StringResources.GetLocalizedStringResource("ColorPickerRecentColorsLabel");
+        public string RedLabel => StringResources.GetLocalizedStringResource("ColorPickerRedLabel");
+        public string GreenLabel => StringResources.GetLocalizedStringResource("ColorPickerGreenLabel");
+        public string BlueLabel => StringResources.GetLocalizedStringResource("ColorPickerBlueLabel");
+        public string SpectrumAutomationName => StringResources.GetLocalizedStringResource("ColorPickerSpectrumAutomationName");
+        public string HueAutomationName => StringResources.GetLocalizedStringResource("ColorPickerHueAutomationName");
+        public string OpacityAutomationName => StringResources.GetLocalizedStringResource("ColorPickerOpacityAutomationName");
+        public string HexAutomationName => StringResources.GetLocalizedStringResource("ColorPickerHexAutomationName");
+        public string RedAutomationName => StringResources.GetLocalizedStringResource("ColorPickerRedAutomationName");
+        public string GreenAutomationName => StringResources.GetLocalizedStringResource("ColorPickerGreenAutomationName");
+        public string BlueAutomationName => StringResources.GetLocalizedStringResource("ColorPickerBlueAutomationName");
+        public string PresetAutomationName => StringResources.GetLocalizedStringResource("ColorPickerPresetAutomationName");
+        public string RecentAutomationName => StringResources.GetLocalizedStringResource("ColorPickerRecentAutomationName");
+
+        private static readonly DependencyPropertyKey IsHighContrastPropertyKey =
+            DependencyProperty.RegisterReadOnly(nameof(IsHighContrast), typeof(bool), typeof(ColorPicker),
+                new FrameworkPropertyMetadata(SystemParameters.HighContrast));
+
+        public static readonly DependencyProperty IsHighContrastProperty = IsHighContrastPropertyKey.DependencyProperty;
+
+        public bool IsHighContrast => (bool)GetValue(IsHighContrastProperty);
 
         public ObservableCollection<Color> RecentColors { get; } = new ObservableCollection<Color>();
         public int MaxRecentColors { get; set; } = 10;
@@ -192,12 +221,24 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         private void OnPickerLoaded(object sender, RoutedEventArgs e)
         {
+            SetValue(IsHighContrastPropertyKey, SystemParameters.HighContrast);
+            SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
             if (IsDropDownOpen) AttachOwnerWindowHandlers();
         }
 
         private void OnPickerUnloaded(object sender, RoutedEventArgs e)
         {
+            SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
             DetachOwnerWindowHandlers();
+        }
+
+        private void OnSystemParametersChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(SystemParameters.HighContrast))
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                    SetValue(IsHighContrastPropertyKey, SystemParameters.HighContrast)));
+            }
         }
 
         private void AttachOwnerWindowHandlers()
