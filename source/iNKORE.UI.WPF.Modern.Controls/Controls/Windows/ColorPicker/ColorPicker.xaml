@@ -73,6 +73,15 @@
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
+                                    <Style TargetType="{x:Type Button}">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Tag.IsHighContrast, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" Value="True">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
                                 </Border.Resources>
                                 <ScrollViewer MaxHeight="570" VerticalScrollBarVisibility="Auto"
                                               HorizontalScrollBarVisibility="Disabled">
@@ -151,7 +160,6 @@
                                             <DataTemplate>
                                                 <Button Width="22" Height="22" Margin="2" Padding="0"
                                                         BorderThickness="1"
-                                                        BorderBrush="{DynamicResource TextControlBorderBrush}"
                                                         Background="Transparent" Tag="{Binding}" ToolTip="{Binding}"
                                                         AutomationProperties.Name="{Binding Tag.PresetAutomationName, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}">
                                                     <Border Width="16" Height="16" CornerRadius="3">
@@ -169,7 +177,7 @@
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Margin="0,0,6,0">
-                                            <TextBlock Text="{Binding Tag.RedLabel, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" FontSize="11" Opacity="0.65" Margin="0,0,0,3"/>
+                                            <TextBlock Text="{Binding Tag.RedLabel, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" FontSize="11" Margin="0,0,0,3"/>
                                             <TextBox x:Name="PART_RedTextBox" AutomationProperties.Name="{Binding Tag.RedAutomationName, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" Padding="6,5" FontFamily="Consolas"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Margin="3,0">
@@ -193,7 +201,6 @@
                                             <DataTemplate>
                                                 <Button Width="28" Height="28" Margin="0,0,7,7"
                                                         Padding="2" BorderThickness="1"
-                                                        BorderBrush="{DynamicResource TextControlBorderBrush}"
                                                         Background="Transparent" Tag="{Binding}"
                                                         ToolTip="{Binding}"
                                                         AutomationProperties.Name="{Binding Tag.RecentAutomationName, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}"
