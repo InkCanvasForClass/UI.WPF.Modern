@@ -1,5 +1,5 @@
 using System;
-using System.Globalization;
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -29,7 +29,12 @@ namespace iNKORE.UI.WPF.Modern.Controls
         private Slider _hueSlider;
         private Slider _alphaSlider;
         private TextBox _hexTextBox;
+        private ItemsControl _recentColorsItems;
         private bool _updatingTemplate;
+        private Color _colorWhenOpened;
+
+        public ObservableCollection<Color> RecentColors { get; } = new ObservableCollection<Color>();
+        public int MaxRecentColors { get; set; } = 10;
 
         static ColorPicker()
         {
@@ -88,6 +93,8 @@ namespace iNKORE.UI.WPF.Modern.Controls
         {
             if (_toggleButton != null) _toggleButton.Checked -= OnToggleChecked;
             if (_toggleButton != null) _toggleButton.Unchecked -= OnToggleUnchecked;
+            if (_popup != null) _popup.Closed -= OnPopupClosed;
+            if (_recentColorsItems != null) _recentColorsItems.RemoveHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnRecentColorClick));
             if (_hueSlider != null) _hueSlider.ValueChanged -= OnHueChanged;
             if (_alphaSlider != null) _alphaSlider.ValueChanged -= OnAlphaChanged;
             if (_spectrum != null) _spectrum.SelectionChanged -= OnSpectrumSelectionChanged;
@@ -105,6 +112,14 @@ namespace iNKORE.UI.WPF.Modern.Controls
             _hueSlider = GetTemplateChild(PartHueSlider) as Slider;
             _alphaSlider = GetTemplateChild(PartAlphaSlider) as Slider;
             _hexTextBox = GetTemplateChild(PartHexTextBox) as TextBox;
+            _recentColorsItems = GetTemplateChild("PART_RecentColors") as ItemsControl;
+
+            if (_popup != null) _popup.Closed += OnPopupClosed;
+            if (_recentColorsItems != null)
+            {
+                _recentColorsItems.ItemsSource = RecentColors;
+                _recentColorsItems.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnRecentColorClick), true);
+            }
 
             if (_toggleButton != null)
             {
@@ -142,8 +157,53 @@ namespace iNKORE.UI.WPF.Modern.Controls
         private static void OnIsAlphaEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
             => ((ColorPicker)d).UpdateAlphaVisibility();
 
-        private void OnToggleChecked(object sender, RoutedEventArgs e) => IsDropDownOpen = true;
+        private void OnToggleChecked(object sender, RoutedEventArgs e)
+        {
+            _colorWhenOpened = SelectedColor;
+            IsDropDownOpen = true;
+        }
+
         private void OnToggleUnchecked(object sender, RoutedEventArgs e) => IsDropDownOpen = false;
+
+        private void OnPopupClosed(object sender, EventArgs e)
+        {
+            if (IsDropDownOpen) IsDropDownOpen = false;
+            RememberRecentColor(_colorWhenOpened);
+        }
+
+        private void RememberRecentColor(Color color)
+        {
+            if (color == SelectedColor) return;
+            for (var i = RecentColors.Count - 1; i >= 0; i--)
+                if (RecentColors[i] == SelectedColor) RecentColors.RemoveAt(i);
+            RecentColors.Insert(0, SelectedColor);
+            while (RecentColors.Count > Math.Max(1, MaxRecentColors))
+                RecentColors.RemoveAt(RecentColors.Count - 1);
+        }
+
+        private void OnRecentColorClick(object sender, RoutedEventArgs e)
+        {
+            if (e.OriginalSource is DependencyObject source)
+            {
+                var button = FindAncestor<Button>(source);
+                if (button?.Tag is Color color)
+                {
+                    SelectedColor = color;
+                    IsDropDownOpen = false;
+                    e.Handled = true;
+                }
+            }
+        }
+
+        private static T FindAncestor<T>(DependencyObject current) where T : DependencyObject
+        {
+            while (current != null)
+            {
+                if (current is T match) return match;
+                current = VisualTreeHelper.GetParent(current);
+            }
+            return null;
+        }
 
         private void OnHueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
