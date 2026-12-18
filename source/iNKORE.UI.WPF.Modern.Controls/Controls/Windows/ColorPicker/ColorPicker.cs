@@ -91,8 +91,6 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         public override void OnApplyTemplate()
         {
-            if (_toggleButton != null) _toggleButton.Checked -= OnToggleChecked;
-            if (_toggleButton != null) _toggleButton.Unchecked -= OnToggleUnchecked;
             if (_popup != null) _popup.Closed -= OnPopupClosed;
             if (_recentColorsItems != null) _recentColorsItems.RemoveHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnRecentColorClick));
             if (_hueSlider != null) _hueSlider.ValueChanged -= OnHueChanged;
@@ -121,11 +119,6 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 _recentColorsItems.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnRecentColorClick), true);
             }
 
-            if (_toggleButton != null)
-            {
-                _toggleButton.Checked += OnToggleChecked;
-                _toggleButton.Unchecked += OnToggleUnchecked;
-            }
             if (_hueSlider != null) _hueSlider.ValueChanged += OnHueChanged;
             if (_alphaSlider != null) _alphaSlider.ValueChanged += OnAlphaChanged;
             if (_spectrum != null) _spectrum.SelectionChanged += OnSpectrumSelectionChanged;
@@ -150,20 +143,14 @@ namespace iNKORE.UI.WPF.Modern.Controls
         private static void OnIsDropDownOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
             var picker = (ColorPicker)d;
-            if (picker._popup != null) picker._popup.IsOpen = (bool)e.NewValue;
-            if (picker._toggleButton != null) picker._toggleButton.IsChecked = (bool)e.NewValue;
+            var isOpen = (bool)e.NewValue;
+            if (isOpen) picker._colorWhenOpened = picker.SelectedColor;
+            if (picker._popup != null && picker._popup.IsOpen != isOpen)
+                picker._popup.IsOpen = isOpen;
         }
 
         private static void OnIsAlphaEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
             => ((ColorPicker)d).UpdateAlphaVisibility();
-
-        private void OnToggleChecked(object sender, RoutedEventArgs e)
-        {
-            _colorWhenOpened = SelectedColor;
-            IsDropDownOpen = true;
-        }
-
-        private void OnToggleUnchecked(object sender, RoutedEventArgs e) => IsDropDownOpen = false;
 
         private void OnPopupClosed(object sender, EventArgs e)
         {
