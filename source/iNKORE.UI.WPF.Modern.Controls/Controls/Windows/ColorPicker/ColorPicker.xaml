@@ -46,11 +46,13 @@
                                PlacementTarget="{Binding ElementName=PART_ToggleButton}"
                                IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
                                StaysOpen="True" AllowsTransparency="True" Focusable="False">
-                            <Border Width="320" Margin="0,4,0,0" Padding="16"
+                            <Border Width="300" Margin="0,4,0,0" Padding="14"
                                     Background="{DynamicResource TextControlBackground}"
                                     BorderBrush="{DynamicResource TextControlBorderBrush}"
                                     BorderThickness="1" CornerRadius="8">
-                                <StackPanel>
+                                <ScrollViewer MaxHeight="520" VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel>
                                     <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
@@ -68,16 +70,17 @@
 
                                     <Grid Margin="0,0,0,14">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="188"/>
-                                            <ColumnDefinition Width="24"/>
+                                            <ColumnDefinition Width="180"/>
+                                            <ColumnDefinition Width="32"/>
                                         </Grid.ColumnDefinitions>
                                         <Border Grid.Column="0" Height="190" CornerRadius="8" ClipToBounds="True"
                                                 BorderBrush="{DynamicResource TextControlBorderBrush}" BorderThickness="1">
                                             <local:ColorSpectrum x:Name="PART_Spectrum" Focusable="True"/>
                                         </Border>
                                         <Slider x:Name="PART_HueSlider" Grid.Column="1" Orientation="Vertical"
-                                                Minimum="0" Maximum="360" Value="210" Margin="10,0,0,0"
-                                                IsMoveToPointEnabled="True" VerticalAlignment="Stretch">
+                                                Minimum="0" Maximum="360" Value="210" Width="24"
+                                                Margin="4,0,4,0" IsMoveToPointEnabled="True"
+                                                VerticalAlignment="Stretch" HorizontalAlignment="Center">
                                             <Slider.Background>
                                                 <LinearGradientBrush StartPoint="0.5,1" EndPoint="0.5,0">
                                                     <GradientStop Color="#FFFF0000" Offset="0"/>
@@ -126,7 +129,7 @@
                                                         BorderThickness="1"
                                                         BorderBrush="{DynamicResource TextControlBorderBrush}"
                                                         Background="Transparent" Tag="{Binding}" ToolTip="{Binding}">
-                                                    <Border CornerRadius="3">
+                                                    <Border Width="16" Height="16" CornerRadius="3">
                                                         <Border.Background><SolidColorBrush Color="{Binding}"/></Border.Background>
                                                     </Border>
                                                 </Button>
@@ -170,7 +173,7 @@
                                                         ToolTip="{Binding}"
                                                         AutomationProperties.Name="{Binding}"
                                                         Focusable="True">
-                                                    <Border CornerRadius="2">
+                                                    <Border Width="20" Height="20" CornerRadius="2">
                                                         <Border.Background>
                                                             <SolidColorBrush Color="{Binding}"/>
                                                         </Border.Background>
@@ -179,7 +182,8 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                </StackPanel>
+                                    </StackPanel>
+                                </ScrollViewer>
                             </Border>
                         </Popup>
                     </Grid>
