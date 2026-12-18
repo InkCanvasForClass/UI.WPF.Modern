@@ -25,7 +25,7 @@
                                             <SolidColorBrush Color="{Binding SelectedColor, RelativeSource={RelativeSource TemplatedParent}}"/>
                                         </Border.Background>
                                     </Border>
-                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Text="{Binding SelectedColor, RelativeSource={RelativeSource TemplatedParent}, StringFormat=\{0\}}"/>
+                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Text="{Binding SelectedColor, RelativeSource={RelativeSource TemplatedParent}}"/>
                                 </StackPanel>
                                 <TextBlock Grid.Column="1" Text="&#xE70D;" FontFamily="{DynamicResource SymbolThemeFontFamily}" VerticalAlignment="Center"/>
                             </Grid>
