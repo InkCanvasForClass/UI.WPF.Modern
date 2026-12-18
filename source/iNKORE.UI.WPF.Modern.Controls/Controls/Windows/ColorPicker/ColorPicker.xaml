@@ -66,20 +66,20 @@
                                         </Border>
                                     </Grid>
 
-                                    <local:ColorSpectrum x:Name="PART_Spectrum" Height="164"
-                                                         Margin="0,0,0,14" Focusable="True"/>
-
-                                    <Grid Margin="0,0,0,8">
+                                    <Grid Margin="0,0,0,14">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="58"/>
-                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="188"/>
+                                            <ColumnDefinition Width="24"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Hue" VerticalAlignment="Center"/>
-                                        <Slider x:Name="PART_HueSlider" Grid.Column="1"
-                                                Minimum="0" Maximum="360" Value="210"
-                                                IsMoveToPointEnabled="True" VerticalAlignment="Center">
+                                        <Border Grid.Column="0" Height="190" CornerRadius="8" ClipToBounds="True"
+                                                BorderBrush="{DynamicResource TextControlBorderBrush}" BorderThickness="1">
+                                            <local:ColorSpectrum x:Name="PART_Spectrum" Focusable="True"/>
+                                        </Border>
+                                        <Slider x:Name="PART_HueSlider" Grid.Column="1" Orientation="Vertical"
+                                                Minimum="0" Maximum="360" Value="210" Margin="10,0,0,0"
+                                                IsMoveToPointEnabled="True" VerticalAlignment="Stretch">
                                             <Slider.Background>
-                                                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                                <LinearGradientBrush StartPoint="0.5,1" EndPoint="0.5,0">
                                                     <GradientStop Color="#FFFF0000" Offset="0"/>
                                                     <GradientStop Color="#FFFFFF00" Offset="0.167"/>
                                                     <GradientStop Color="#FF00FF00" Offset="0.333"/>
@@ -98,9 +98,8 @@
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="Opacity" VerticalAlignment="Center"/>
-                                        <Slider x:Name="PART_AlphaSlider" Grid.Column="1"
-                                                Minimum="0" Maximum="255" Value="255"
-                                                IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
+                                        <Slider x:Name="PART_AlphaSlider" Grid.Column="1" Minimum="0" Maximum="255"
+                                                Value="255" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
                                     </Grid>
 
                                     <Grid Margin="0,0,0,14">
@@ -109,9 +108,50 @@
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="HEX" VerticalAlignment="Center"/>
-                                        <TextBox x:Name="PART_HexTextBox" Grid.Column="1"
-                                                 MinWidth="100" Padding="8,5"
-                                                 VerticalContentAlignment="Center"/>
+                                        <TextBox x:Name="PART_HexTextBox" Grid.Column="1" MinWidth="100"
+                                                 Padding="8,5" VerticalContentAlignment="Center"
+                                                 FontFamily="Consolas"/>
+                                    </Grid>
+
+                                    <TextBlock Text="Presets" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                    <ItemsControl x:Name="PART_PresetColors"
+                                                  ItemsSource="{Binding PresetColors, RelativeSource={RelativeSource TemplatedParent}}"
+                                                  Margin="0,0,0,12">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Width="22" Height="22" Margin="2" Padding="0"
+                                                        BorderThickness="1"
+                                                        BorderBrush="{DynamicResource TextControlBorderBrush}"
+                                                        Background="Transparent" Tag="{Binding}" ToolTip="{Binding}">
+                                                    <Border CornerRadius="3">
+                                                        <Border.Background><SolidColorBrush Color="{Binding}"/></Border.Background>
+                                                    </Border>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,0,6,0">
+                                            <TextBlock Text="R" FontSize="11" Opacity="0.65" Margin="0,0,0,3"/>
+                                            <TextBox x:Name="PART_RedTextBox" Padding="6,5" FontFamily="Consolas"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Margin="3,0">
+                                            <TextBlock Text="G" FontSize="11" Opacity="0.65" Margin="0,0,0,3"/>
+                                            <TextBox x:Name="PART_GreenTextBox" Padding="6,5" FontFamily="Consolas"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Margin="6,0,0,0">
+                                            <TextBlock Text="B" FontSize="11" Opacity="0.65" Margin="0,0,0,3"/>
+                                            <TextBox x:Name="PART_BlueTextBox" Padding="6,5" FontFamily="Consolas"/>
+                                        </StackPanel>
                                     </Grid>
 
                                     <TextBlock Text="Recent colors" FontWeight="SemiBold" Margin="0,0,0,8"/>
