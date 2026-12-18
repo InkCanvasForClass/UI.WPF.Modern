@@ -924,15 +924,13 @@ public partial class MainWindow : Window
 
     private static async Task WaitForLayoutAsync(FrameworkElement element)
     {
-        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        element.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
-        {
-            element.UpdateLayout();
-            element.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,
-                new Action(() => completion.TrySetResult(true)));
-        }));
+        await element.Dispatcher.InvokeAsync(
+            element.UpdateLayout,
+            DispatcherPriority.Loaded).Task.WaitAsync(TimeSpan.FromSeconds(10));
 
-        await completion.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await element.Dispatcher.InvokeAsync(
+            static () => { },
+            DispatcherPriority.ApplicationIdle).Task.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     private static void CollectGarbage()
