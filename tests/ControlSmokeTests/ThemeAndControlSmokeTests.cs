@@ -1324,6 +1324,7 @@ public sealed class ThemeAndControlSmokeTests
             // Moving a realized item must remap every affected realized index and
             // rebuild both hit and miss caches without losing the moved element.
             items.Move(6, 8);
+            Console.WriteLine($"ItemsRepeater move diagnostic: elementIndex={repeater.GetElementIndex(realized)}, index6={ReferenceEquals(realized, repeater.TryGetElement(6))}, index8={ReferenceEquals(realized, repeater.TryGetElement(8))}.");
             Assert.Same(realized, repeater.TryGetElement(8));
             Assert.Equal(8, repeater.GetElementIndex(realized));
             Assert.Same(appendedElement, repeater.TryGetElement(appendedIndex + 1));
