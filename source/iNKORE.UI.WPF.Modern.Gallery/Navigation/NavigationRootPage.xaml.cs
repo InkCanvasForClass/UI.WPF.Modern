@@ -190,17 +190,43 @@ namespace iNKORE.UI.WPF.Modern.Gallery
 
             foreach (var realm in ControlInfoDataSource.Instance.Realms)
             {
-                // Hidden realms are not part of the navigation tree. Skip them before
-                // allocating their group/item containers, icons, and event subscriptions.
-                if (!realm.IsVisible)
+                // Hidden realms may still contain application-level navigation groups
+                // (Home / All Controls) and design metadata used by the XAML Design item.
+                // Keep those entries available without exposing the hidden realm's
+                // ordinary groups in the navigation tree.
+                if (realm.IsVisible)
                 {
-                    continue;
+                    NavigationViewControl.MenuItems.Add(new NavigationViewItemHeader() { Content = realm.Title.ToUpper() });
                 }
-
-                NavigationViewControl.MenuItems.Add(new NavigationViewItemHeader() { Content = realm.Title.ToUpper() });
 
                 foreach (var group in realm.Groups.OrderBy(i => i.Title))
                 {
+                    if (!realm.IsVisible)
+                    {
+                        if (group.UniqueId == "Design")
+                        {
+                            // Design is represented by the XAML menu item, but its child
+                            // metadata is still required for Iconography and Typography pages.
+                            foreach (var item in group.Items)
+                            {
+                                if (item.UniqueId == "Iconography")
+                                {
+                                    _iconographyItem = item;
+                                }
+                                else if (item.UniqueId == "Typography")
+                                {
+                                    _typographyItem = item;
+                                }
+                            }
+
+                            continue;
+                        }
+
+                        if (group.UniqueId != "NewControls" && group.UniqueId != "AllControls")
+                        {
+                            continue;
+                        }
+                    }
                     var itemGroup = new NavigationViewItem() { Content = group.Title, Tag = group.UniqueId, DataContext = group, Icon = GetIcon(group.ImageIconPath) };
 
                     EnableLazyContextMenu(itemGroup);
@@ -244,6 +270,19 @@ namespace iNKORE.UI.WPF.Modern.Gallery
                         this._newControlsMenuItem = itemGroup;
                     }
                 }
+            }
+
+            // Fail with a useful diagnostic if the gallery data no longer supplies
+            // one of the required global navigation entries.
+            if (_designMenuItem == null)
+            {
+                throw new InvalidOperationException("The gallery XAML is missing the required Design navigation item.");
+            }
+
+            if (_newControlsMenuItem == null || _allControlsMenuItem == null)
+            {
+                throw new InvalidOperationException(
+                    "The gallery navigation data must contain the NewControls and AllControls groups, including groups in hidden realms.");
             }
 
             // Move "What's New", "Design", and "All Controls" to the top of the NavigationView
