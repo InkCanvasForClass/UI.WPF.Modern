@@ -13,7 +13,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
     [TemplatePart(Name = PartSpectrum, Type = typeof(ColorSpectrum))]
     [TemplatePart(Name = PartHueSlider, Type = typeof(Slider))]
     [TemplatePart(Name = PartRedTextBox, Type = typeof(TextBox))]
-    [TemplatePart(Name = PartGreenTextBox, Type = typeof(TextBox))
+    [TemplatePart(Name = PartGreenTextBox, Type = typeof(TextBox))]
     [TemplatePart(Name = PartBlueTextBox, Type = typeof(TextBox))]
     [TemplatePart(Name = PartAlphaSlider, Type = typeof(Slider))]
     [TemplatePart(Name = PartHexTextBox, Type = typeof(TextBox))]
