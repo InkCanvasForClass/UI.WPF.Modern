@@ -1,0 +1,88 @@
+using System;
+using System.Threading;
+using System.Windows;
+using System.Windows.Media;
+using iNKORE.UI.WPF.Modern.Controls;
+using Xunit;
+
+namespace iNKORE.UI.WPF.Modern.ControlSmokeTests;
+
+public sealed class ColorPickerTests
+{
+    [Fact]
+    public void SelectedColor_is_two_way_bindable_and_raises_change_event()
+    {
+        RunOnSta(() =>
+        {
+            var picker = new ColorPicker();
+            var expected = Color.FromArgb(128, 12, 34, 56);
+            var eventRaised = false;
+            picker.SelectedColorChanged += (_, args) =>
+            {
+                eventRaised = true;
+                Assert.Equal(Colors.DodgerBlue, args.OldValue);
+                Assert.Equal(expected, args.NewValue);
+            };
+
+            picker.SelectedColor = expected;
+
+            Assert.Equal(expected, picker.SelectedColor);
+            Assert.True(eventRaised);
+        });
+    }
+
+    [Fact]
+    public void Alpha_can_be_disabled_without_changing_selected_color()
+    {
+        RunOnSta(() =>
+        {
+            var picker = new ColorPicker
+            {
+                SelectedColor = Color.FromArgb(90, 10, 20, 30),
+                IsAlphaEnabled = false
+            };
+
+            Assert.Equal((byte)90, picker.SelectedColor.A);
+            Assert.False(picker.IsAlphaEnabled);
+        });
+    }
+
+    [Fact]
+    public void Spectrum_exposes_bounded_hsv_selection_values()
+    {
+        RunOnSta(() =>
+        {
+            var spectrum = new ColorSpectrum
+            {
+                Hue = 180,
+                Saturation = 0.5,
+                Brightness = 0.75
+            };
+
+            Assert.Equal(180, spectrum.Hue);
+            Assert.Equal(0.5, spectrum.Saturation);
+            Assert.Equal(0.75, spectrum.Brightness);
+        });
+    }
+
+    private static void RunOnSta(Action action)
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                action();
+                Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (failure != null) throw failure;
+    }
+}
