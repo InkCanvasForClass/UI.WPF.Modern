@@ -1,8 +1,6 @@
 using System;
 using System.Globalization;
 using System.Threading;
-using System.Linq;
-using System.Windows.Controls;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -25,8 +23,7 @@ public sealed class ColorPickerTests
                     UriKind.Relative)
             };
 
-            Assert.Contains(typeof(ColorPicker), dictionary.Keys.Cast<object>()
-                .OfType<Style>().Select(style => style.TargetType));
+            Assert.True(dictionary.Contains(typeof(ColorPicker)));
             Assert.Contains(dictionary.MergedDictionaries,
                 merged => merged.Contains("DefaultTextBoxStyle"));
         });
