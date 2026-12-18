@@ -12,6 +12,9 @@ namespace iNKORE.UI.WPF.Modern.Controls
     [TemplatePart(Name = PartToggleButton, Type = typeof(ToggleButton))]
     [TemplatePart(Name = PartSpectrum, Type = typeof(ColorSpectrum))]
     [TemplatePart(Name = PartHueSlider, Type = typeof(Slider))]
+    [TemplatePart(Name = PartRedTextBox, Type = typeof(TextBox))]
+    [TemplatePart(Name = PartGreenTextBox, Type = typeof(TextBox))
+    [TemplatePart(Name = PartBlueTextBox, Type = typeof(TextBox))]
     [TemplatePart(Name = PartAlphaSlider, Type = typeof(Slider))]
     [TemplatePart(Name = PartHexTextBox, Type = typeof(TextBox))]
     public class ColorPicker : Control
@@ -20,6 +23,9 @@ namespace iNKORE.UI.WPF.Modern.Controls
         private const string PartToggleButton = "PART_ToggleButton";
         private const string PartSpectrum = "PART_Spectrum";
         private const string PartHueSlider = "PART_HueSlider";
+        private const string PartRedTextBox = "PART_RedTextBox";
+        private const string PartGreenTextBox = "PART_GreenTextBox";
+        private const string PartBlueTextBox = "PART_BlueTextBox";
         private const string PartAlphaSlider = "PART_AlphaSlider";
         private const string PartHexTextBox = "PART_HexTextBox";
 
@@ -29,6 +35,11 @@ namespace iNKORE.UI.WPF.Modern.Controls
         private Slider _hueSlider;
         private Slider _alphaSlider;
         private TextBox _hexTextBox;
+        private TextBox _redTextBox;
+        private TextBox _greenTextBox;
+        private TextBox _blueTextBox;
+        private ItemsControl _presetColorsItems;
+        private bool _syncingInputs;
         private ItemsControl _recentColorsItems;
         private bool _updatingTemplate;
         private Color _colorWhenOpened;
@@ -36,6 +47,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         public ObservableCollection<Color> RecentColors { get; } = new ObservableCollection<Color>();
         public int MaxRecentColors { get; set; } = 10;
+        public ObservableCollection<Color> PresetColors { get; } = CreatePresetColors();
 
         static ColorPicker()
         {
@@ -96,6 +108,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
         {
             if (_popup != null) _popup.Closed -= OnPopupClosed;
             if (_recentColorsItems != null) _recentColorsItems.RemoveHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnRecentColorClick));
+            if (_presetColorsItems != null) _presetColorsItems.RemoveHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnPresetColorClick));
             if (_hueSlider != null) _hueSlider.ValueChanged -= OnHueChanged;
             if (_alphaSlider != null) _alphaSlider.ValueChanged -= OnAlphaChanged;
             if (_spectrum != null) _spectrum.SelectionChanged -= OnSpectrumSelectionChanged;
@@ -104,6 +117,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 _hexTextBox.LostKeyboardFocus -= OnHexLostFocus;
                 _hexTextBox.KeyDown -= OnHexKeyDown;
             }
+            DetachRgbHandlers();
 
             base.OnApplyTemplate();
 
@@ -113,6 +127,10 @@ namespace iNKORE.UI.WPF.Modern.Controls
             _hueSlider = GetTemplateChild(PartHueSlider) as Slider;
             _alphaSlider = GetTemplateChild(PartAlphaSlider) as Slider;
             _hexTextBox = GetTemplateChild(PartHexTextBox) as TextBox;
+            _redTextBox = GetTemplateChild(PartRedTextBox) as TextBox;
+            _greenTextBox = GetTemplateChild(PartGreenTextBox) as TextBox;
+            _blueTextBox = GetTemplateChild(PartBlueTextBox) as TextBox;
+            _presetColorsItems = GetTemplateChild("PART_PresetColors") as ItemsControl;
             _recentColorsItems = GetTemplateChild("PART_RecentColors") as ItemsControl;
 
             if (_popup != null) _popup.Closed += OnPopupClosed;
@@ -121,6 +139,8 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 _recentColorsItems.ItemsSource = RecentColors;
                 _recentColorsItems.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnRecentColorClick), true);
             }
+            if (_presetColorsItems != null)
+                _presetColorsItems.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnPresetColorClick), true);
 
             if (_hueSlider != null) _hueSlider.ValueChanged += OnHueChanged;
             if (_alphaSlider != null) _alphaSlider.ValueChanged += OnAlphaChanged;
@@ -130,6 +150,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 _hexTextBox.LostKeyboardFocus += OnHexLostFocus;
                 _hexTextBox.KeyDown += OnHexKeyDown;
             }
+            AttachRgbHandlers();
 
             UpdateTemplateFromColor();
             UpdateAlphaVisibility();
@@ -207,29 +228,17 @@ namespace iNKORE.UI.WPF.Modern.Controls
             // control; otherwise every spectrum/slider/text-box click dismisses
             // the popup before the input control can process the mouse event.
             if (source != null &&
-                (FindAncestor<ColorPicker>(source) == this ||
-                 IsDescendantOf(source, _popup?.Child)))
+                (FindAncestor<ColorPicker>(source) == this || IsInPopupPresentationSource(source)))
                 return;
 
             IsDropDownOpen = false;
         }
 
-        private static bool IsDescendantOf(DependencyObject element, DependencyObject ancestor)
+        private bool IsInPopupPresentationSource(DependencyObject source)
         {
-            if (element == null || ancestor == null) return false;
-
-            var current = element;
-            while (current != null)
-            {
-                if (ReferenceEquals(current, ancestor)) return true;
-
-                if (current is Visual || current is System.Windows.Media.Media3D.Visual3D)
-                    current = VisualTreeHelper.GetParent(current);
-                else
-                    current = LogicalTreeHelper.GetParent(current);
-            }
-
-            return false;
+            if (_popup?.Child is not Visual popupVisual || source is not Visual sourceVisual) return false;
+            var popupSource = PresentationSource.FromVisual(popupVisual);
+            return popupSource != null && ReferenceEquals(popupSource, PresentationSource.FromVisual(sourceVisual));
         }
 
         private void OnOwnerWindowDeactivated(object sender, EventArgs e)
@@ -323,6 +332,81 @@ namespace iNKORE.UI.WPF.Modern.Controls
             }
         }
 
+        private void AttachRgbHandlers()
+        {
+            foreach (var box in new[] { _redTextBox, _greenTextBox, _blueTextBox })
+            {
+                if (box == null) continue;
+                box.LostKeyboardFocus += OnRgbLostFocus;
+                box.KeyDown += OnRgbKeyDown;
+            }
+        }
+
+        private void DetachRgbHandlers()
+        {
+            foreach (var box in new[] { _redTextBox, _greenTextBox, _blueTextBox })
+            {
+                if (box == null) continue;
+                box.LostKeyboardFocus -= OnRgbLostFocus;
+                box.KeyDown -= OnRgbKeyDown;
+            }
+        }
+
+        private void OnRgbLostFocus(object sender, KeyboardFocusChangedEventArgs e) => ApplyRgbInputs();
+        private void OnRgbKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter) { ApplyRgbInputs(); e.Handled = true; }
+            else if (e.Key == Key.Escape) { UpdateTemplateFromColor(); e.Handled = true; }
+        }
+
+        private void ApplyRgbInputs()
+        {
+            if (_syncingInputs || _redTextBox == null || _greenTextBox == null || _blueTextBox == null) return;
+            if (byte.TryParse(_redTextBox.Text, out var r) &&
+                byte.TryParse(_greenTextBox.Text, out var g) &&
+                byte.TryParse(_blueTextBox.Text, out var b))
+                SelectedColor = Color.FromArgb(SelectedColor.A, r, g, b);
+            else SyncRgbInputs();
+        }
+
+        private void SyncRgbInputs()
+        {
+            if (_redTextBox == null || _greenTextBox == null || _blueTextBox == null) return;
+            _syncingInputs = true;
+            try
+            {
+                _redTextBox.Text = SelectedColor.R.ToString();
+                _greenTextBox.Text = SelectedColor.G.ToString();
+                _blueTextBox.Text = SelectedColor.B.ToString();
+            }
+            finally { _syncingInputs = false; }
+        }
+
+        private void OnPresetColorClick(object sender, RoutedEventArgs e)
+        {
+            if (e.OriginalSource is DependencyObject source)
+            {
+                var button = FindAncestor<Button>(source);
+                if (button?.Tag is Color color)
+                    SelectedColor = Color.FromArgb(SelectedColor.A, color.R, color.G, color.B);
+            }
+        }
+
+        private static ObservableCollection<Color> CreatePresetColors()
+        {
+            var values = new[]
+            {
+                "#FFFFFF", "#F5F5F5", "#E0E0E0", "#CCCCCC", "#A6A6A6", "#808080", "#666666", "#4D4D4D", "#333333", "#1A1A1A", "#000000",
+                "#F44336", "#D32F2F", "#B71C1C", "#FF9800", "#FF5722", "#FFC107",
+                "#4CAF50", "#2E7D32", "#8BC34A", "#CDDC39", "#009688", "#00BFA5",
+                "#2196F3", "#1976D2", "#0D47A1", "#03A9F4", "#00BCD4", "#29B6F6",
+                "#9C27B0", "#673AB7", "#7B1FA2", "#E91E63", "#EC407A", "#C2185B"
+            };
+            var colors = new ObservableCollection<Color>();
+            foreach (var value in values) colors.Add((Color)ColorConverter.ConvertFromString(value));
+            return colors;
+        }
+
         private void UpdateColorFromSpectrum()
         {
             if (_spectrum == null) return;
@@ -347,8 +431,9 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 if (_alphaSlider != null) _alphaSlider.Value = SelectedColor.A;
                 if (_hexTextBox != null)
                     _hexTextBox.Text = IsAlphaEnabled
-                        ? SelectedColor.ToString()
+                        ? $"#{SelectedColor.A:X2}{SelectedColor.R:X2}{SelectedColor.G:X2}{SelectedColor.B:X2}"
                         : $"#{SelectedColor.R:X2}{SelectedColor.G:X2}{SelectedColor.B:X2}";
+                SyncRgbInputs();
             }
             finally { _updatingTemplate = false; }
         }
