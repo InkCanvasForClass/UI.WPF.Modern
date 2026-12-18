@@ -65,6 +65,20 @@ public sealed class ColorPickerTests
     }
 
     [Fact]
+    public void Preset_palette_contains_the_expected_color_groups()
+    {
+        RunOnSta(() =>
+        {
+            var picker = new global::iNKORE.UI.WPF.Modern.Controls.ColorPicker();
+
+            Assert.Equal(35, picker.PresetColors.Count);
+            Assert.Contains(Colors.White, picker.PresetColors);
+            Assert.Contains(Colors.Black, picker.PresetColors);
+            Assert.Contains(Color.FromRgb(0x21, 0x96, 0xF3), picker.PresetColors);
+        });
+    }
+
+    [Fact]
     public void Spectrum_exposes_bounded_hsv_selection_values()
     {
         RunOnSta(() =>
