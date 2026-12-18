@@ -6,9 +6,9 @@
     <Style TargetType="{x:Type local:ColorPicker}">
         <Setter Property="MinWidth" Value="120"/>
         <Setter Property="Height" Value="36"/>
-        <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
-        <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundAltHighBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextControlForeground}"/>
+        <Setter Property="Background" Value="{DynamicResource TextControlBackground}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -34,15 +34,27 @@
                                IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
                                StaysOpen="False" AllowsTransparency="True" Focusable="False">
                             <Border Width="300" Margin="0,4,0,0" Padding="14"
-                                    Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
-                                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1"
+                                    Background="{DynamicResource TextControlBackground}"
+                                    BorderBrush="{DynamicResource TextControlBorderBrush}" BorderThickness="1"
                                     CornerRadius="8">
                                 <StackPanel>
                                     <TextBlock Text="Color" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
                                     <local:ColorSpectrum x:Name="PART_Spectrum" Height="150" Margin="0,0,0,12" Focusable="True"/>
                                     <DockPanel Margin="0,0,0,10">
                                         <TextBlock Text="Hue" Width="42" VerticalAlignment="Center"/>
-                                        <Slider x:Name="PART_HueSlider" Minimum="0" Maximum="360" Value="210" IsMoveToPointEnabled="True"/>
+                                        <Slider x:Name="PART_HueSlider" Minimum="0" Maximum="360" Value="210" IsMoveToPointEnabled="True">
+                                            <Slider.Background>
+                                                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                                    <GradientStop Color="#FFFF0000" Offset="0"/>
+                                                    <GradientStop Color="#FFFFFF00" Offset="0.167"/>
+                                                    <GradientStop Color="#FF00FF00" Offset="0.333"/>
+                                                    <GradientStop Color="#FF00FFFF" Offset="0.5"/>
+                                                    <GradientStop Color="#FF0000FF" Offset="0.667"/>
+                                                    <GradientStop Color="#FFFF00FF" Offset="0.833"/>
+                                                    <GradientStop Color="#FFFF0000" Offset="1"/>
+                                                </LinearGradientBrush>
+                                            </Slider.Background>
+                                        </Slider>
                                     </DockPanel>
                                     <DockPanel x:Name="PART_AlphaPanel" Margin="0,0,0,10">
                                         <TextBlock Text="Opacity" Width="42" VerticalAlignment="Center"/>
