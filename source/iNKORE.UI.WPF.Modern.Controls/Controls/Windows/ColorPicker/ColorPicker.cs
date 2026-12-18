@@ -1,0 +1,356 @@
+using System;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace iNKORE.UI.WPF.Modern.Controls
+{
+    [TemplatePart(Name = PartPopup, Type = typeof(Popup))]
+    [TemplatePart(Name = PartToggleButton, Type = typeof(ToggleButton))]
+    [TemplatePart(Name = PartSpectrum, Type = typeof(ColorSpectrum))]
+    [TemplatePart(Name = PartHueSlider, Type = typeof(Slider))]
+    [TemplatePart(Name = PartAlphaSlider, Type = typeof(Slider))]
+    [TemplatePart(Name = PartHexTextBox, Type = typeof(TextBox))]
+    public class ColorPicker : Control
+    {
+        private const string PartPopup = "PART_Popup";
+        private const string PartToggleButton = "PART_ToggleButton";
+        private const string PartSpectrum = "PART_Spectrum";
+        private const string PartHueSlider = "PART_HueSlider";
+        private const string PartAlphaSlider = "PART_AlphaSlider";
+        private const string PartHexTextBox = "PART_HexTextBox";
+
+        private Popup _popup;
+        private ToggleButton _toggleButton;
+        private ColorSpectrum _spectrum;
+        private Slider _hueSlider;
+        private Slider _alphaSlider;
+        private TextBox _hexTextBox;
+        private bool _updatingTemplate;
+
+        static ColorPicker()
+        {
+            DefaultStyleKeyProperty.OverrideMetadata(typeof(ColorPicker),
+                new FrameworkPropertyMetadata(typeof(ColorPicker)));
+        }
+
+        public ColorPicker()
+        {
+            SelectedColor = Colors.DodgerBlue;
+        }
+
+        public static readonly DependencyProperty SelectedColorProperty =
+            DependencyProperty.Register(nameof(SelectedColor), typeof(Color), typeof(ColorPicker),
+                new FrameworkPropertyMetadata(Colors.DodgerBlue, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                    OnSelectedColorChanged));
+
+        public Color SelectedColor
+        {
+            get => (Color)GetValue(SelectedColorProperty);
+            set => SetValue(SelectedColorProperty, value);
+        }
+
+        public static readonly DependencyProperty IsDropDownOpenProperty =
+            DependencyProperty.Register(nameof(IsDropDownOpen), typeof(bool), typeof(ColorPicker),
+                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                    OnIsDropDownOpenChanged));
+
+        public bool IsDropDownOpen
+        {
+            get => (bool)GetValue(IsDropDownOpenProperty);
+            set => SetValue(IsDropDownOpenProperty, value);
+        }
+
+        public static readonly DependencyProperty IsAlphaEnabledProperty =
+            DependencyProperty.Register(nameof(IsAlphaEnabled), typeof(bool), typeof(ColorPicker),
+                new FrameworkPropertyMetadata(true, OnIsAlphaEnabledChanged));
+
+        public bool IsAlphaEnabled
+        {
+            get => (bool)GetValue(IsAlphaEnabledProperty);
+            set => SetValue(IsAlphaEnabledProperty, value);
+        }
+
+        public static readonly RoutedEvent SelectedColorChangedEvent =
+            EventManager.RegisterRoutedEvent(nameof(SelectedColorChanged), RoutingStrategy.Bubble,
+                typeof(RoutedPropertyChangedEventHandler<Color>), typeof(ColorPicker));
+
+        public event RoutedPropertyChangedEventHandler<Color> SelectedColorChanged
+        {
+            add => AddHandler(SelectedColorChangedEvent, value);
+            remove => RemoveHandler(SelectedColorChangedEvent, value);
+        }
+
+        public override void OnApplyTemplate()
+        {
+            if (_toggleButton != null) _toggleButton.Checked -= OnToggleChecked;
+            if (_toggleButton != null) _toggleButton.Unchecked -= OnToggleUnchecked;
+            if (_hueSlider != null) _hueSlider.ValueChanged -= OnHueChanged;
+            if (_alphaSlider != null) _alphaSlider.ValueChanged -= OnAlphaChanged;
+            if (_spectrum != null) _spectrum.SelectionChanged -= OnSpectrumSelectionChanged;
+            if (_hexTextBox != null)
+            {
+                _hexTextBox.LostKeyboardFocus -= OnHexLostFocus;
+                _hexTextBox.KeyDown -= OnHexKeyDown;
+            }
+
+            base.OnApplyTemplate();
+
+            _popup = GetTemplateChild(PartPopup) as Popup;
+            _toggleButton = GetTemplateChild(PartToggleButton) as ToggleButton;
+            _spectrum = GetTemplateChild(PartSpectrum) as ColorSpectrum;
+            _hueSlider = GetTemplateChild(PartHueSlider) as Slider;
+            _alphaSlider = GetTemplateChild(PartAlphaSlider) as Slider;
+            _hexTextBox = GetTemplateChild(PartHexTextBox) as TextBox;
+
+            if (_toggleButton != null)
+            {
+                _toggleButton.Checked += OnToggleChecked;
+                _toggleButton.Unchecked += OnToggleUnchecked;
+            }
+            if (_hueSlider != null) _hueSlider.ValueChanged += OnHueChanged;
+            if (_alphaSlider != null) _alphaSlider.ValueChanged += OnAlphaChanged;
+            if (_spectrum != null) _spectrum.SelectionChanged += OnSpectrumSelectionChanged;
+            if (_hexTextBox != null)
+            {
+                _hexTextBox.LostKeyboardFocus += OnHexLostFocus;
+                _hexTextBox.KeyDown += OnHexKeyDown;
+            }
+
+            UpdateTemplateFromColor();
+            UpdateAlphaVisibility();
+        }
+
+        private static void OnSelectedColorChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            var picker = (ColorPicker)d;
+            picker.UpdateTemplateFromColor();
+            picker.RaiseEvent(new RoutedPropertyChangedEventArgs<Color>((Color)e.OldValue,
+                (Color)e.NewValue, SelectedColorChangedEvent));
+        }
+
+        private static void OnIsDropDownOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            var picker = (ColorPicker)d;
+            if (picker._popup != null) picker._popup.IsOpen = (bool)e.NewValue;
+            if (picker._toggleButton != null) picker._toggleButton.IsChecked = (bool)e.NewValue;
+        }
+
+        private static void OnIsAlphaEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+            => ((ColorPicker)d).UpdateAlphaVisibility();
+
+        private void OnToggleChecked(object sender, RoutedEventArgs e) => IsDropDownOpen = true;
+        private void OnToggleUnchecked(object sender, RoutedEventArgs e) => IsDropDownOpen = false;
+
+        private void OnHueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_updatingTemplate) return;
+            if (_spectrum != null) _spectrum.Hue = e.NewValue;
+            UpdateColorFromSpectrum();
+        }
+
+        private void OnAlphaChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_updatingTemplate) return;
+            SelectedColor = Color.FromArgb((byte)Math.Round(e.NewValue), SelectedColor.R, SelectedColor.G, SelectedColor.B);
+        }
+
+        private void OnSpectrumSelectionChanged(object sender, RoutedEventArgs e) => UpdateColorFromSpectrum();
+
+        private void OnHexLostFocus(object sender, KeyboardFocusChangedEventArgs e) => ApplyHexText();
+        private void OnHexKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                ApplyHexText();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                UpdateTemplateFromColor();
+                e.Handled = true;
+            }
+        }
+
+        private void ApplyHexText()
+        {
+            if (_hexTextBox == null) return;
+            var value = _hexTextBox.Text?.Trim();
+            if (string.IsNullOrEmpty(value)) return;
+            try
+            {
+                if (!value.StartsWith("#", StringComparison.Ordinal)) value = "#" + value;
+                var parsed = (Color)ColorConverter.ConvertFromString(value);
+                if (!IsAlphaEnabled) parsed.A = SelectedColor.A;
+                SelectedColor = parsed;
+            }
+            catch (FormatException)
+            {
+                UpdateTemplateFromColor();
+            }
+            catch (NotSupportedException)
+            {
+                UpdateTemplateFromColor();
+            }
+        }
+
+        private void UpdateColorFromSpectrum()
+        {
+            if (_spectrum == null) return;
+            var rgb = HsvToRgb(_spectrum.Hue, _spectrum.Saturation, _spectrum.Brightness);
+            SelectedColor = Color.FromArgb(SelectedColor.A, rgb.R, rgb.G, rgb.B);
+        }
+
+        private void UpdateTemplateFromColor()
+        {
+            if (_spectrum == null && _hueSlider == null && _alphaSlider == null && _hexTextBox == null) return;
+            _updatingTemplate = true;
+            try
+            {
+                RgbToHsv(SelectedColor, out var h, out var s, out var v);
+                if (_hueSlider != null) _hueSlider.Value = h;
+                if (_spectrum != null)
+                {
+                    _spectrum.Hue = h;
+                    _spectrum.Saturation = s;
+                    _spectrum.Brightness = v;
+                }
+                if (_alphaSlider != null) _alphaSlider.Value = SelectedColor.A;
+                if (_hexTextBox != null)
+                    _hexTextBox.Text = IsAlphaEnabled
+                        ? SelectedColor.ToString()
+                        : $"#{SelectedColor.R:X2}{SelectedColor.G:X2}{SelectedColor.B:X2}";
+            }
+            finally { _updatingTemplate = false; }
+        }
+
+        private void UpdateAlphaVisibility()
+        {
+            if (GetTemplateChild("PART_AlphaPanel") is UIElement panel)
+                panel.Visibility = IsAlphaEnabled ? Visibility.Visible : Visibility.Collapsed;
+            UpdateTemplateFromColor();
+        }
+
+        internal static Color HsvToRgb(double hue, double saturation, double value)
+        {
+            hue = (hue % 360 + 360) % 360;
+            var c = value * saturation;
+            var x = c * (1 - Math.Abs((hue / 60) % 2 - 1));
+            var m = value - c;
+            double r = 0, g = 0, b = 0;
+            if (hue < 60) { r = c; g = x; }
+            else if (hue < 120) { r = x; g = c; }
+            else if (hue < 180) { g = c; b = x; }
+            else if (hue < 240) { g = x; b = c; }
+            else if (hue < 300) { r = x; b = c; }
+            else { r = c; b = x; }
+            return Color.FromRgb(ToByte((r + m) * 255), ToByte((g + m) * 255), ToByte((b + m) * 255));
+        }
+
+        private static void RgbToHsv(Color color, out double hue, out double saturation, out double value)
+        {
+            var r = color.R / 255d; var g = color.G / 255d; var b = color.B / 255d;
+            var max = Math.Max(r, Math.Max(g, b)); var min = Math.Min(r, Math.Min(g, b));
+            var delta = max - min;
+            hue = delta == 0 ? 0 : max == r ? 60 * (((g - b) / delta) % 6) :
+                max == g ? 60 * (((b - r) / delta) + 2) : 60 * (((r - g) / delta) + 4);
+            if (hue < 0) hue += 360;
+            saturation = max == 0 ? 0 : delta / max;
+            value = max;
+        }
+
+        private static byte ToByte(double value) => (byte)Math.Max(0, Math.Min(255, Math.Round(value)));
+    }
+
+    public class ColorSpectrum : FrameworkElement
+    {
+        public static readonly DependencyProperty HueProperty =
+            DependencyProperty.Register(nameof(Hue), typeof(double), typeof(ColorSpectrum),
+                new FrameworkPropertyMetadata(210d, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        public static readonly DependencyProperty SaturationProperty =
+            DependencyProperty.Register(nameof(Saturation), typeof(double), typeof(ColorSpectrum),
+                new FrameworkPropertyMetadata(1d, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        public static readonly DependencyProperty BrightnessProperty =
+            DependencyProperty.Register(nameof(Brightness), typeof(double), typeof(ColorSpectrum),
+                new FrameworkPropertyMetadata(1d, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        public double Hue { get => (double)GetValue(HueProperty); set => SetValue(HueProperty, value); }
+        public double Saturation { get => (double)GetValue(SaturationProperty); set => SetValue(SaturationProperty, value); }
+        public double Brightness { get => (double)GetValue(BrightnessProperty); set => SetValue(BrightnessProperty, value); }
+
+        public event RoutedEventHandler SelectionChanged;
+
+        public ColorSpectrum()
+        {
+            Focusable = true;
+            MinHeight = 120;
+            MinWidth = 180;
+            MouseLeftButtonDown += OnMouseDown;
+            MouseMove += OnMouseMove;
+            MouseLeftButtonUp += OnMouseUp;
+            KeyDown += OnKeyDown;
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            base.OnRender(dc);
+            var rect = new Rect(RenderSize);
+            if (rect.Width <= 0 || rect.Height <= 0) return;
+
+            var hueColor = ColorPicker.HsvToRgb(Hue, 1, 1);
+            dc.DrawRectangle(new SolidColorBrush(hueColor), null, rect);
+            dc.DrawRectangle(new LinearGradientBrush(Colors.White, Color.FromArgb(0, 255, 255, 255), 0), null, rect);
+            dc.DrawRectangle(new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Colors.Black, 90), null, rect);
+
+            var x = Saturation * rect.Width;
+            var y = (1 - Brightness) * rect.Height;
+            var pen = new Pen(Brushes.White, 2);
+            dc.DrawEllipse(null, pen, new Point(x, y), 6, 6);
+            dc.DrawEllipse(null, new Pen(Brushes.Black, 1), new Point(x, y), 7, 7);
+        }
+
+        private void OnMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            Focus();
+            CaptureMouse();
+            UpdateSelection(e.GetPosition(this));
+            e.Handled = true;
+        }
+
+        private void OnMouseMove(object sender, MouseEventArgs e)
+        {
+            if (IsMouseCaptured && e.LeftButton == MouseButtonState.Pressed)
+                UpdateSelection(e.GetPosition(this));
+        }
+
+        private void OnMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (IsMouseCaptured) ReleaseMouseCapture();
+        }
+
+        private void OnKeyDown(object sender, KeyEventArgs e)
+        {
+            var step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 0.1 : 0.01;
+            if (e.Key == Key.Left) Saturation = Math.Max(0, Saturation - step);
+            else if (e.Key == Key.Right) Saturation = Math.Min(1, Saturation + step);
+            else if (e.Key == Key.Up) Brightness = Math.Min(1, Brightness + step);
+            else if (e.Key == Key.Down) Brightness = Math.Max(0, Brightness - step);
+            else return;
+            SelectionChanged?.Invoke(this, new RoutedEventArgs());
+            e.Handled = true;
+        }
+
+        private void UpdateSelection(Point point)
+        {
+            if (ActualWidth <= 0 || ActualHeight <= 0) return;
+            Saturation = Math.Max(0, Math.Min(1, point.X / ActualWidth));
+            Brightness = 1 - Math.Max(0, Math.Min(1, point.Y / ActualHeight));
+            SelectionChanged?.Invoke(this, new RoutedEventArgs());
+        }
+    }
+}
