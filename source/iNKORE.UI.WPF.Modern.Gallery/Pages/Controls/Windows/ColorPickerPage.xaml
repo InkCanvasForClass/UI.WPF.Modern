@@ -13,7 +13,7 @@
         <local:ControlExample x:Name="BasicExample" HeaderText="Choose a color">
             <local:ControlExample.Example>
                 <StackPanel>
-                    <TextBlock Margin="0,0,0,8" Text="Select a color. The preview and HEX value update as you interact with the popup." TextWrapping="Wrap"/>
+                    <TextBlock Margin="0,0,0,8" Text="Select a color, then close the popup to add it to Recent colors. Click the picker button again to open or close the popup." TextWrapping="Wrap"/>
                     <ui:ColorPicker x:Name="BasicColorPicker" SelectedColorChanged="OnSelectedColorChanged"/>
                     <Border x:Name="PreviewBorder" Height="64" Margin="0,16,0,8" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource TextControlBorderBrush}">
                         <TextBlock x:Name="PreviewText" Text="Live color preview" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="White" FontWeight="SemiBold"/>
@@ -25,7 +25,7 @@
         <local:ControlExample x:Name="AlphaExample" HeaderText="ColorPicker without alpha">
             <local:ControlExample.Example>
                 <StackPanel>
-                    <TextBlock Margin="0,0,0,8" Text="Disable opacity editing while retaining the selected color's alpha value." TextWrapping="Wrap"/>
+                    <TextBlock Margin="0,0,0,8" Text="Disable opacity editing while retaining the selected color's alpha value. Recent selections are available as reusable swatches." TextWrapping="Wrap"/>
                     <ui:ColorPicker x:Name="OpaqueColorPicker" IsAlphaEnabled="False" SelectedColor="#FF2D7D9A"/>
                 </StackPanel>
             </local:ControlExample.Example>
