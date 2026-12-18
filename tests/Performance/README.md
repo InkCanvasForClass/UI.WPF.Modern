@@ -28,16 +28,32 @@ The report shows P50 and P95 across measured rounds. Raw samples are also writte
 
 The `Append 1,000` button additionally measures the cost of incremental `ObservableCollection` additions across both panes, including layout and UI-thread allocations. This is intentionally a different workload from initial population.
 
-## Window, theme, and backdrop measurements
+## Independent window, theme, and page-navigation benchmarks
 
-Use the **Run window/backdrop comparison** button to measure a plain WPF window against the modern window style and every backdrop supported by the current Windows version (None, Mica, Tabbed, Acrylic, Acrylic10, and Acrylic11).
+The top toolbar has three independent benchmark buttons. Run each suite separately so unrelated window creation, resource invalidation, or navigation work does not contaminate the other measurements.
 
-- **Window startup:** each sample includes `Window` construction, backdrop/style setup, `Show`, the `Loaded` event, and the first layout through `ApplicationIdle`. The plain WPF baseline and each supported modern backdrop are warmed up before five measured samples.
-- **Backdrop switching:** changes each supported backdrop on the same loaded window and measures through `ApplicationIdle`. This captures the synchronous native backdrop request and WPF dispatcher/layout work, but not the later DWM compositor presentation.
-- **Theme switching:** alternates Light and Dark on the loaded window and measures each request through `ApplicationIdle`.
-- **Unsupported materials:** are reported as unsupported and skipped rather than treated as a failed sample.
+### Window startup / backdrop
 
-Run this comparison on a representative Windows 11 desktop for Mica/Acrylic11/Tabbed and on a Windows 10 machine where Acrylic10 is supported. Keep the same display scale, power mode, and window dimensions. The results are diagnostic; do not compare timings across different machines or treat dispatcher-idle time as a measure of compositor presentation latency.
+Use **Window startup / backdrop**.
+
+- **WPF baseline:** default WPF window style, no Modern window chrome, with the same 500-row ListBox content.
+- **Modern startup:** construction and backdrop/style configuration, `Show`, `Loaded`, and the first WPF layout through `ApplicationIdle`. It includes Modern / None plus each distinct effective backdrop supported by the current OS.
+- **Backdrop switching:** five transitions per target material. The harness establishes a different source material outside the timed interval before timing the target change. This avoids measuring P14's fast no-op path when the same effective material is requested repeatedly.
+- Unsupported materials are reported and skipped. Alias values that resolve to the same native material are de-duplicated for this test.
+
+### Theme switching
+
+Use **Theme switching**. The harness keeps one Modern-free WPF window loaded with 48 rows of Buttons, TextBlocks, TextBoxes, and ComboBoxes. It warms up both Light -> Dark and Dark -> Light, then records five samples for each direction. Each sample includes the `RequestedTheme` update and the following WPF layout/`ApplicationIdle` pass.
+
+### Page navigation
+
+Use **Page navigation**. The harness hosts the library's Modern `Frame` in a loaded window, warms up the Frame and three page shapes, then records five navigation samples per page shape. Each sample includes page construction, `Frame.Navigate`, the destination page's `Loaded` event, and the first WPF layout/`ApplicationIdle` pass. The page shapes contain 24, 36, or 48 representative rows made from mixed WPF controls.
+
+### Reports and interpretation
+
+Each suite writes its own raw CSV under `Documents\\UI.WPF.Modern.Performance`: `WindowStartupBackdrop_*.csv`, `ThemeSwitch_*.csv`, or `PageNavigation_*.csv`. The on-screen report includes P50 and nearest-rank P95, OS version, .NET runtime, and logical processor count. The 5-sample P95 is effectively the maximum of five values; use more rounds when collecting release evidence.
+
+These are **WPF dispatcher/layout baselines**, not true process-cold-start or compositor-presentation timings. Window startup does not include launching the Gallery process or its asynchronous data-source initialization. Theme and page-navigation samples do not wait for DWM presentation or the full completion of visual transition animations. For Acrylic10, run on a representative Windows 10 machine; for Mica, Acrylic11, and Tabbed, run on a representative Windows 11 desktop. Keep build configuration, display scale/DPI, window dimensions, power mode, and machine constant when comparing revisions. Never compare timings across different machines or claim numeric wins from CI build time.
 
 ## Interpretation and limitations
 
