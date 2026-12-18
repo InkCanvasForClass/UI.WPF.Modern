@@ -17,6 +17,8 @@ using iNKORE.UI.WPF.Modern.Controls;
 using iNKORE.UI.WPF.Modern.Controls.Primitives;
 using iNKORE.UI.WPF.Modern.Controls.Helpers;
 using iNKORE.UI.WPF.Modern.Helpers.Styles;
+using ModernFrame = iNKORE.UI.WPF.Modern.Controls.Frame;
+using ModernPage = iNKORE.UI.WPF.Modern.Controls.Page;
 
 namespace ListViewPerformance;
 
@@ -30,7 +32,34 @@ public partial class MainWindow : Window
         InitializeComponent();
     }
 
-    private async void RunWindowComparison_Click(object sender, RoutedEventArgs e)
+    private async void RunWindowStartup_Click(object sender, RoutedEventArgs e)
+    {
+        await RunIndependentBenchmarkAsync(
+            "Measuring window startup and backdrop transitions...",
+            "Window startup/backdrop benchmark completed",
+            RunWindowStartupAndBackdropBenchmarkAsync);
+    }
+
+    private async void RunThemeSwitch_Click(object sender, RoutedEventArgs e)
+    {
+        await RunIndependentBenchmarkAsync(
+            "Measuring independent Light/Dark theme transitions...",
+            "Theme-switch benchmark completed",
+            RunThemeSwitchBenchmarkAsync);
+    }
+
+    private async void RunNavigation_Click(object sender, RoutedEventArgs e)
+    {
+        await RunIndependentBenchmarkAsync(
+            "Measuring Frame page navigation...",
+            "Page-navigation benchmark completed",
+            RunNavigationBenchmarkAsync);
+    }
+
+    private async Task RunIndependentBenchmarkAsync(
+        string runningStatus,
+        string completedStatus,
+        Func<Task<string>> benchmark)
     {
         if (_isRunning)
         {
@@ -39,120 +68,17 @@ public partial class MainWindow : Window
 
         _isRunning = true;
         SetOperationButtonsEnabled(false);
+        StatusText.Text = runningStatus;
 
         try
         {
-            var backdrops = new[]
-            {
-                BackdropType.None,
-                BackdropType.Mica,
-                BackdropType.Tabbed,
-                BackdropType.Acrylic,
-                BackdropType.Acrylic10,
-                BackdropType.Acrylic11
-            };
-
-            var report = new StringBuilder();
-            report.AppendLine("Window startup and backdrop switching");
-            report.AppendLine("Startup measures Window construction through Loaded + ApplicationIdle after first layout.");
-            report.AppendLine("Unsupported backdrop types are skipped on this Windows version.");
-            report.AppendLine();
-
-            StatusText.Text = "Measuring plain WPF window startup...";
-            await Task.Yield();
-            await MeasureWindowStartupAsync(BackdropType.None, useModernStyle: false);
-            var baselineSamples = new List<double>(5);
-            for (int round = 0; round < 5; round++)
-            {
-                baselineSamples.Add(await MeasureWindowStartupAsync(BackdropType.None, useModernStyle: false));
-            }
-            report.AppendLine($"WPF default window startup: {FormatP50P95(baselineSamples)}");
-
-            foreach (var backdrop in backdrops)
-            {
-                if (!backdrop.IsSupported())
-                {
-                    report.AppendLine($"{backdrop}: unsupported");
-                    continue;
-                }
-
-                StatusText.Text = $"Measuring {backdrop} window startup...";
-                await Task.Yield();
-
-                // One warm-up window is excluded from the measured samples.
-                await MeasureWindowStartupAsync(backdrop);
-                var samples = new List<double>(5);
-                for (int round = 0; round < 5; round++)
-                {
-                    samples.Add(await MeasureWindowStartupAsync(backdrop));
-                }
-
-                report.AppendLine($"{backdrop} startup: {FormatP50P95(samples)}");
-            }
-
-            var switchableBackdrops = backdrops.Where(backdrop => backdrop.IsSupported()).ToArray();
-            if (switchableBackdrops.Length > 0)
-            {
-                StatusText.Text = "Measuring live backdrop switching...";
-                await Task.Yield();
-
-                var window = CreatePerformanceWindow(switchableBackdrops[0]);
-                window.Show();
-                await WaitForLayoutAsync(window);
-
-                var switchSamples = new Dictionary<BackdropType, List<double>>();
-                foreach (var backdrop in switchableBackdrops)
-                {
-                    var samples = new List<double>(5);
-                    for (int round = 0; round < 5; round++)
-                    {
-                        var watch = Stopwatch.StartNew();
-                        WindowHelper.SetSystemBackdropType(window, backdrop);
-                        await WaitForLayoutAsync(window);
-                        watch.Stop();
-                        samples.Add(watch.Elapsed.TotalMilliseconds);
-                    }
-
-                    switchSamples.Add(backdrop, samples);
-                }
-
-                report.AppendLine();
-                report.AppendLine("Backdrop property update to ApplicationIdle (includes native backdrop request, excludes compositor presentation):");
-                foreach (var pair in switchSamples)
-                {
-                    report.AppendLine($"{pair.Key} switch: {FormatP50P95(pair.Value)}");
-                }
-
-                var themeSamples = new List<double>(10);
-                for (int round = 0; round < 5; round++)
-                {
-                    var darkWatch = Stopwatch.StartNew();
-                    ThemeManager.SetRequestedTheme(window, ElementTheme.Dark);
-                    await WaitForLayoutAsync(window);
-                    darkWatch.Stop();
-                    themeSamples.Add(darkWatch.Elapsed.TotalMilliseconds);
-
-                    var lightWatch = Stopwatch.StartNew();
-                    ThemeManager.SetRequestedTheme(window, ElementTheme.Light);
-                    await WaitForLayoutAsync(window);
-                    lightWatch.Stop();
-                    themeSamples.Add(lightWatch.Elapsed.TotalMilliseconds);
-                }
-
-                window.Close();
-                await WaitForLayoutAsync(this);
-
-                report.AppendLine();
-                report.AppendLine($"Light/dark theme switch to ApplicationIdle (10 alternating samples): {FormatP50P95(themeSamples)}");
-            }
-
-            ResultsText.Text = report.ToString();
-            StatusText.Text = "Window/backdrop comparison completed";
+            ResultsText.Text = await benchmark();
+            StatusText.Text = completedStatus;
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            ResultsText.Text = ex.ToString();
-            StatusText.Text = "Window/backdrop comparison failed";
+            ResultsText.Text = exception.ToString();
+            StatusText.Text = "Benchmark failed";
         }
         finally
         {
@@ -160,6 +86,462 @@ public partial class MainWindow : Window
             SetOperationButtonsEnabled(true);
         }
     }
+
+    private async Task<string> RunWindowStartupAndBackdropBenchmarkAsync()
+    {
+        var backdrops = new[]
+        {
+            BackdropType.None,
+            BackdropType.Mica,
+            BackdropType.Tabbed,
+            BackdropType.Acrylic,
+            BackdropType.Acrylic10,
+            BackdropType.Acrylic11
+        };
+
+        var samples = new List<TimingSample>();
+        var report = new StringBuilder();
+        report.AppendLine("Independent window startup and backdrop benchmark");
+        report.AppendLine("Window startup: construction + style/backdrop configuration + Show + Loaded + first WPF layout/ApplicationIdle.");
+        report.AppendLine("This does not include process cold start, Gallery data-source initialization, or DWM compositor presentation.");
+        report.AppendLine("Backdrop switching alternates between distinct effective native materials; repeated no-op requests are not measured.");
+        report.AppendLine();
+
+        StatusText.Text = "Warming up plain WPF window...";
+        await MeasureWindowStartupAsync(BackdropType.None, useModernStyle: false);
+        var baselineSamples = new List<double>(5);
+        for (int round = 1; round <= 5; round++)
+        {
+            baselineSamples.Add(await MeasureWindowStartupAsync(BackdropType.None, useModernStyle: false));
+            samples.Add(new TimingSample("WPF baseline / no modern chrome", round, baselineSamples[^1]));
+        }
+        report.AppendLine($"WPF baseline / no modern chrome: {FormatP50P95(baselineSamples)}");
+
+        var modernVariants = backdrops
+            .Where(backdrop => backdrop.IsSupported())
+            .DistinctBy(backdrop => backdrop.GetActualBackdropType())
+            .ToArray();
+
+        foreach (var backdrop in backdrops.Where(backdrop => !backdrop.IsSupported()))
+        {
+            report.AppendLine($"{backdrop} startup: unsupported on this Windows version");
+        }
+
+        // A modern-style window with no backdrop is kept as a separate baseline.
+        var startupVariants = new List<(string Name, BackdropType Backdrop)>
+        {
+            ("Modern window / None", BackdropType.None)
+        };
+        startupVariants.AddRange(modernVariants
+            .Where(backdrop => backdrop != BackdropType.None)
+            .Select(backdrop => ($"Modern window / {backdrop}", backdrop)));
+
+        foreach (var variant in startupVariants)
+        {
+            StatusText.Text = $"Warming up {variant.Name}...";
+            await MeasureWindowStartupAsync(variant.Backdrop);
+            var variantSamples = new List<double>(5);
+            for (int round = 1; round <= 5; round++)
+            {
+                double elapsed = await MeasureWindowStartupAsync(variant.Backdrop);
+                variantSamples.Add(elapsed);
+                samples.Add(new TimingSample(variant.Name, round, elapsed));
+            }
+
+            report.AppendLine($"{variant.Name}: {FormatP50P95(variantSamples)}");
+        }
+
+        if (modernVariants.Length > 1)
+        {
+            StatusText.Text = "Measuring actual native backdrop transitions...";
+            var window = CreatePerformanceWindow(modernVariants[0]);
+            try
+            {
+                window.Show();
+                await WaitForLayoutAsync(window);
+
+                foreach (var target in modernVariants)
+                {
+                    var transitionSamples = new List<double>(5);
+                    int targetIndex = Array.IndexOf(modernVariants, target);
+                    for (int round = 1; round <= 5; round++)
+                    {
+                        // Establish a different source material outside the timed interval.
+                        int sourceIndex = (targetIndex + round) % modernVariants.Length;
+                        if (sourceIndex == targetIndex)
+                        {
+                            sourceIndex = (sourceIndex + 1) % modernVariants.Length;
+                        }
+
+                        WindowHelper.SetSystemBackdropType(window, modernVariants[sourceIndex]);
+                        await WaitForLayoutAsync(window);
+
+                        var watch = Stopwatch.StartNew();
+                        WindowHelper.SetSystemBackdropType(window, target);
+                        await WaitForLayoutAsync(window);
+                        watch.Stop();
+
+                        transitionSamples.Add(watch.Elapsed.TotalMilliseconds);
+                        samples.Add(new TimingSample(
+                            $"Backdrop {modernVariants[sourceIndex]} -> {target}",
+                            round,
+                            watch.Elapsed.TotalMilliseconds));
+                    }
+
+                    report.AppendLine($"Backdrop transitions to {target}: {FormatP50P95(transitionSamples)}");
+                }
+            }
+            finally
+            {
+                if (window.IsVisible)
+                {
+                    window.Close();
+                    await WaitForLayoutAsync(this);
+                }
+            }
+        }
+        else
+        {
+            report.AppendLine("Backdrop switching: skipped; fewer than two distinct effective backdrop types are supported.");
+        }
+
+        report.AppendLine();
+        report.AppendLine("All timings end at WPF ApplicationIdle after layout; they exclude compositor presentation.");
+        AppendEnvironmentDetails(report);
+        AppendTimingSummary(report, samples);
+
+        string csvPath = TryWriteTimingCsvReport("WindowStartupBackdrop", samples);
+        if (!string.IsNullOrEmpty(csvPath))
+        {
+            report.AppendLine();
+            report.AppendLine($"Raw measurements: {csvPath}");
+        }
+
+        return report.ToString();
+    }
+
+    private async Task<string> RunThemeSwitchBenchmarkAsync()
+    {
+        var samples = new List<TimingSample>(10);
+        var report = new StringBuilder();
+        report.AppendLine("Independent theme-switch benchmark");
+        report.AppendLine("Measures a loaded, theme-aware WPF window with a representative control tree.");
+        report.AppendLine("Each sample includes RequestedTheme update and the next WPF layout/ApplicationIdle pass; it excludes compositor presentation.");
+        report.AppendLine();
+
+        var window = CreateThemePerformanceWindow();
+        try
+        {
+            window.Show();
+            await WaitForLayoutAsync(window);
+
+            // Warm up both transitions before collecting the measured samples.
+            ThemeManager.SetRequestedTheme(window, ElementTheme.Dark);
+            await WaitForLayoutAsync(window);
+            ThemeManager.SetRequestedTheme(window, ElementTheme.Light);
+            await WaitForLayoutAsync(window);
+
+            var lightToDark = new List<double>(5);
+            var darkToLight = new List<double>(5);
+            for (int round = 1; round <= 5; round++)
+            {
+                var darkWatch = Stopwatch.StartNew();
+                ThemeManager.SetRequestedTheme(window, ElementTheme.Dark);
+                await WaitForLayoutAsync(window);
+                darkWatch.Stop();
+                lightToDark.Add(darkWatch.Elapsed.TotalMilliseconds);
+                samples.Add(new TimingSample("Light -> Dark", round, darkWatch.Elapsed.TotalMilliseconds));
+
+                var lightWatch = Stopwatch.StartNew();
+                ThemeManager.SetRequestedTheme(window, ElementTheme.Light);
+                await WaitForLayoutAsync(window);
+                lightWatch.Stop();
+                darkToLight.Add(lightWatch.Elapsed.TotalMilliseconds);
+                samples.Add(new TimingSample("Dark -> Light", round, lightWatch.Elapsed.TotalMilliseconds));
+            }
+
+            report.AppendLine($"Light -> Dark: {FormatP50P95(lightToDark)}");
+            report.AppendLine($"Dark -> Light: {FormatP50P95(darkToLight)}");
+            report.AppendLine();
+            report.AppendLine("The test tree contains repeated Buttons, TextBlocks, TextBoxes, and ComboBoxes to exercise inherited theme resource updates.");
+            AppendEnvironmentDetails(report);
+            string csvPath = TryWriteTimingCsvReport("ThemeSwitch", samples);
+            if (!string.IsNullOrEmpty(csvPath))
+            {
+                report.AppendLine();
+                report.AppendLine($"Raw measurements: {csvPath}");
+            }
+        }
+        finally
+        {
+            if (window.IsVisible)
+            {
+                window.Close();
+                await WaitForLayoutAsync(this);
+            }
+        }
+
+        return report.ToString();
+    }
+
+    private async Task<string> RunNavigationBenchmarkAsync()
+    {
+        var samples = new List<TimingSample>(20);
+        var report = new StringBuilder();
+        report.AppendLine("Independent page-navigation benchmark");
+        report.AppendLine("Measures Modern Frame navigation from page construction through Page.Loaded and WPF layout/ApplicationIdle.");
+        report.AppendLine("This isolates page creation, Frame routing, template/layout work; it excludes compositor presentation and does not claim to measure the Gallery data source.");
+        report.AppendLine();
+
+        var frame = new ModernFrame
+        {
+            NavigationUIVisibility = System.Windows.Navigation.NavigationUIVisibility.Hidden
+        };
+        var window = new Window
+        {
+            Width = 1000,
+            Height = 700,
+            Title = "Page navigation performance",
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            Content = frame
+        };
+
+        try
+        {
+            window.Show();
+            await WaitForLayoutAsync(window);
+
+            // Warm up the Frame template and all three page-shape variants.
+            for (int index = 0; index < 3; index++)
+            {
+                await MeasurePageNavigationAsync(frame, index);
+            }
+
+            var pageSamples = new Dictionary<int, List<double>>
+            {
+                [0] = new List<double>(5),
+                [1] = new List<double>(5),
+                [2] = new List<double>(5)
+            };
+
+            for (int round = 1; round <= 5; round++)
+            {
+                for (int pageIndex = 0; pageIndex < 3; pageIndex++)
+                {
+                    double elapsed = await MeasurePageNavigationAsync(frame, pageIndex);
+                    pageSamples[pageIndex].Add(elapsed);
+                    samples.Add(new TimingSample($"Page shape {pageIndex + 1}", round, elapsed));
+                }
+            }
+
+            for (int pageIndex = 0; pageIndex < 3; pageIndex++)
+            {
+                report.AppendLine($"Page shape {pageIndex + 1}: {FormatP50P95(pageSamples[pageIndex])}");
+            }
+
+            report.AppendLine();
+            report.AppendLine("Each page contains a navigation header and 24/36/48 repeated content rows of mixed WPF controls, respectively.");
+            AppendEnvironmentDetails(report);
+            string csvPath = TryWriteTimingCsvReport("PageNavigation", samples);
+            if (!string.IsNullOrEmpty(csvPath))
+            {
+                report.AppendLine();
+                report.AppendLine($"Raw measurements: {csvPath}");
+            }
+        }
+        finally
+        {
+            if (window.IsVisible)
+            {
+                window.Close();
+                await WaitForLayoutAsync(this);
+            }
+        }
+
+        return report.ToString();
+    }
+
+    private static async Task<double> MeasurePageNavigationAsync(ModernFrame frame, int pageIndex)
+    {
+        var page = new NavigationBenchmarkPage(pageIndex);
+        var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        RoutedEventHandler loadedHandler = (_, _) => loaded.TrySetResult(true);
+        page.Loaded += loadedHandler;
+
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            if (!frame.Navigate(page))
+            {
+                throw new InvalidOperationException($"Frame rejected navigation to benchmark page {pageIndex}.");
+            }
+
+            await loaded.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await WaitForLayoutAsync(frame);
+            watch.Stop();
+            return watch.Elapsed.TotalMilliseconds;
+        }
+        finally
+        {
+            page.Loaded -= loadedHandler;
+        }
+    }
+
+    private static Window CreateThemePerformanceWindow()
+    {
+        var window = new Window
+        {
+            Width = 900,
+            Height = 650,
+            Title = "Theme switching performance",
+            ShowInTaskbar = false,
+            ShowActivated = false
+        };
+
+        var content = new StackPanel { Margin = new Thickness(16) };
+        for (int index = 0; index < 48; index++)
+        {
+            var row = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Margin = new Thickness(2, 4, 2, 4)
+            };
+            row.Children.Add(new Button
+            {
+                Content = $"Action {index + 1}",
+                Margin = new Thickness(0, 0, 8, 0)
+            });
+            row.Children.Add(new TextBlock
+            {
+                Text = $"Theme-aware content row {index + 1}",
+                Width = 260,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0)
+            });
+            row.Children.Add(new TextBox
+            {
+                Text = $"Value {index + 1}",
+                Width = 120,
+                Margin = new Thickness(0, 0, 8, 0)
+            });
+            row.Children.Add(new ComboBox
+            {
+                Width = 100,
+                ItemsSource = new[] { "One", "Two", "Three" },
+                SelectedIndex = 0
+            });
+            content.Children.Add(row);
+        }
+
+        window.Content = new ScrollViewer { Content = content };
+        ThemeManager.SetRequestedTheme(window, ElementTheme.Light);
+        return window;
+    }
+
+    private static void AppendEnvironmentDetails(StringBuilder report)
+    {
+        report.AppendLine($"OS: {Environment.OSVersion}; .NET: {Environment.Version}; logical processors: {Environment.ProcessorCount}");
+    }
+
+    private static void AppendTimingSummary(StringBuilder report, IEnumerable<TimingSample> samples)
+    {
+        report.AppendLine();
+        report.AppendLine("Timing summary (P50 / nearest-rank P95):");
+        foreach (var group in samples.GroupBy(sample => sample.Scenario).OrderBy(group => group.Key))
+        {
+            report.AppendLine($"  {group.Key}: {FormatP50P95(group.Select(sample => sample.ElapsedMs))} ({group.Count()} samples)");
+        }
+    }
+
+    private static string TryWriteTimingCsvReport(string suite, IReadOnlyList<TimingSample> samples)
+    {
+        try
+        {
+            var csv = new StringBuilder();
+            csv.AppendLine("Suite,Scenario,Round,ElapsedMs,OS,DotNet,ProcessorCount");
+            foreach (TimingSample sample in samples)
+            {
+                csv.AppendLine(string.Join(",", new[]
+                {
+                    CsvEscape(suite),
+                    CsvEscape(sample.Scenario),
+                    sample.Round.ToString(CultureInfo.InvariantCulture),
+                    sample.ElapsedMs.ToString("F3", CultureInfo.InvariantCulture),
+                    CsvEscape(Environment.OSVersion.ToString()),
+                    CsvEscape(Environment.Version.ToString()),
+                    Environment.ProcessorCount.ToString(CultureInfo.InvariantCulture)
+                }));
+            }
+
+            string directory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                "UI.WPF.Modern.Performance");
+            Directory.CreateDirectory(directory);
+            string path = Path.Combine(directory, $"{suite}_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
+            File.WriteAllText(path, csv.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            return path;
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    private sealed class NavigationBenchmarkPage : ModernPage
+    {
+        public NavigationBenchmarkPage(int pageIndex)
+        {
+            var root = new DockPanel { Margin = new Thickness(16) };
+            var header = new TextBlock
+            {
+                Text = $"Navigation benchmark page {pageIndex + 1}",
+                FontSize = 24,
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            DockPanel.SetDock(header, Dock.Top);
+            root.Children.Add(header);
+
+            var rows = new StackPanel();
+            int rowCount = 24 + (pageIndex * 12);
+            for (int index = 0; index < rowCount; index++)
+            {
+                var row = new Border
+                {
+                    Padding = new Thickness(10),
+                    Margin = new Thickness(0, 2, 0, 2),
+                    BorderThickness = new Thickness(1),
+                    BorderBrush = SystemColors.ControlDarkBrush,
+                    Child = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Children =
+                        {
+                            new TextBlock
+                            {
+                                Text = $"Item {index + 1}",
+                                Width = 120,
+                                VerticalAlignment = VerticalAlignment.Center
+                            },
+                            new TextBlock
+                            {
+                                Text = $"Representative page content {index + 1}",
+                                Width = 280,
+                                VerticalAlignment = VerticalAlignment.Center
+                            },
+                            new Button { Content = $"Open {index + 1}" }
+                        }
+                    }
+                };
+                rows.Children.Add(row);
+            }
+
+            root.Children.Add(new ScrollViewer { Content = rows });
+            Content = root;
+        }
+    }
+
+    private sealed record TimingSample(string Scenario, int Round, double ElapsedMs);
 
     private static async Task<double> MeasureWindowStartupAsync(BackdropType backdrop, bool useModernStyle = true)
     {
@@ -352,7 +734,9 @@ public partial class MainWindow : Window
     private void SetOperationButtonsEnabled(bool isEnabled)
     {
         RunComparisonButton.IsEnabled = isEnabled;
-        RunWindowComparisonButton.IsEnabled = isEnabled;
+        RunWindowStartupButton.IsEnabled = isEnabled;
+        RunThemeSwitchButton.IsEnabled = isEnabled;
+        RunNavigationButton.IsEnabled = isEnabled;
         AppendItemsButton.IsEnabled = isEnabled;
         ClearButton.IsEnabled = isEnabled;
     }
