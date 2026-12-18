@@ -66,7 +66,11 @@
                                     </Style>
                                 </Border.Style>
                                 <Border.Resources>
-                                    <Style TargetType="{x:Type TextBox}" BasedOn="{StaticResource DefaultTextBoxStyle}">
+                                    <ResourceDictionary>
+                                        <ResourceDictionary.MergedDictionaries>
+                                            <ResourceDictionary Source="/iNKORE.UI.WPF.Modern;component/Themes/Controls/TextBox.xaml"/>
+                                        </ResourceDictionary.MergedDictionaries>
+                                        <Style TargetType="{x:Type TextBox}" BasedOn="{StaticResource DefaultTextBoxStyle}">
                                         <Setter Property="MinHeight" Value="34"/>
                                         <Setter Property="Padding" Value="8,5"/>
                                         <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -79,7 +83,8 @@
                                                 <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
-                                    </Style>
+                                        </Style>
+                                    </ResourceDictionary>
                                 </Border.Resources>
                                 <ScrollViewer MaxHeight="570" VerticalScrollBarVisibility="Auto"
                                               HorizontalScrollBarVisibility="Disabled">
