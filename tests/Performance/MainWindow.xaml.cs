@@ -364,12 +364,12 @@ public partial class MainWindow : Window
 
     private static async Task<double> MeasurePageNavigationAsync(ModernFrame frame, int pageIndex)
     {
+        var watch = Stopwatch.StartNew();
         var page = new NavigationBenchmarkPage(pageIndex);
         var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         RoutedEventHandler loadedHandler = (_, _) => loaded.TrySetResult(true);
         page.Loaded += loadedHandler;
 
-        var watch = Stopwatch.StartNew();
         try
         {
             if (!frame.Navigate(page))
