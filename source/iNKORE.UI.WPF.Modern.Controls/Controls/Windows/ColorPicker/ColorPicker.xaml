@@ -7,7 +7,7 @@
         <Setter Property="MinWidth" Value="156"/>
         <Setter Property="Height" Value="36"/>
         <Setter Property="Foreground" Value="{DynamicResource TextControlForeground}"/>
-        <Setter Property="Background" Value="{DynamicResource TextControlBackground}"/>
+        <Setter Property="Background" Value="{DynamicResource ContentDialogBackground}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Template">
@@ -46,8 +46,10 @@
                                PlacementTarget="{Binding ElementName=PART_ToggleButton}"
                                IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
                                Tag="{Binding RelativeSource={RelativeSource TemplatedParent}}"
-                               StaysOpen="True" AllowsTransparency="True" Focusable="False">
-                            <Border Width="320" Margin="0,4,0,0" Padding="14"
+                               StaysOpen="True" AllowsTransparency="False" Focusable="False">
+                            <Border Width="370" Margin="0,4,0,0" Padding="16"
+                                    Background="{DynamicResource ContentDialogBackground}"
+                                    BorderBrush="{DynamicResource ContentDialogBorderBrush}"
                                     BorderThickness="1" CornerRadius="8">
                                 <Border.Style>
                                     <Style TargetType="{x:Type Border}">
@@ -64,21 +66,17 @@
                                     </Style>
                                 </Border.Style>
                                 <Border.Resources>
-                                    <Style TargetType="{x:Type TextBox}">
+                                    <Style TargetType="{x:Type TextBox}" BasedOn="{StaticResource DefaultTextBoxStyle}">
+                                        <Setter Property="MinHeight" Value="34"/>
+                                        <Setter Property="Padding" Value="8,5"/>
+                                        <Setter Property="VerticalContentAlignment" Value="Center"/>
+                                        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                                        <Setter Property="Margin" Value="0"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding Tag.IsHighContrast, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" Value="True">
                                                 <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"/>
                                                 <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
                                                 <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                    <Style TargetType="{x:Type Button}">
-                                        <Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrush}"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Tag.IsHighContrast, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" Value="True">
-                                                <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
-                                                <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -146,7 +144,7 @@
                                         <TextBlock Text="{Binding Tag.HexLabel, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" VerticalAlignment="Center"/>
                                         <TextBox x:Name="PART_HexTextBox" Grid.Column="1" AutomationProperties.Name="{Binding Tag.HexAutomationName, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" MinWidth="100"
                                                  Padding="8,5" VerticalContentAlignment="Center"
-                                                 FontFamily="Consolas"/>
+                                                 FontFamily="{DynamicResource ContentControlThemeFontFamily}"/>
                                     </Grid>
 
                                     <TextBlock Text="{Binding Tag.PresetsLabel, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" FontWeight="SemiBold" Margin="0,0,0,6"/>
@@ -178,7 +176,7 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Margin="0,0,6,0">
                                             <TextBlock Text="{Binding Tag.RedLabel, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" FontSize="11" Margin="0,0,0,3"/>
-                                            <TextBox x:Name="PART_RedTextBox" AutomationProperties.Name="{Binding Tag.RedAutomationName, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" Padding="6,5" FontFamily="Consolas"/>
+                                            <TextBox x:Name="PART_RedTextBox" AutomationProperties.Name="{Binding Tag.RedAutomationName, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" Padding="8,5" VerticalContentAlignment="Center"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Margin="3,0">
                                             <TextBlock Text="{Binding Tag.GreenLabel, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" FontSize="11" Opacity="0.65" Margin="0,0,0,3"/>
