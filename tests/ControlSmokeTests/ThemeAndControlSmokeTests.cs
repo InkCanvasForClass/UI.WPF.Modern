@@ -1321,6 +1321,17 @@ public sealed class ThemeAndControlSmokeTests
             Assert.Same(realized, repeater.TryGetElement(6));
             Assert.Equal(6, repeater.GetElementIndex(realized));
 
+            // Moving a realized item must remap every affected realized index and
+            // rebuild both hit and miss caches without losing the moved element.
+            items.Move(6, 8);
+            Assert.Same(realized, repeater.TryGetElement(8));
+            Assert.Equal(8, repeater.GetElementIndex(realized));
+            Assert.Same(appendedElement, repeater.TryGetElement(appendedIndex + 1));
+
+            items.Move(8, 6);
+            Assert.Same(realized, repeater.TryGetElement(6));
+            Assert.Equal(6, repeater.GetElementIndex(realized));
+
             items.RemoveAt(0);
             Assert.Same(realized, repeater.TryGetElement(5));
             Assert.Equal(5, repeater.GetElementIndex(realized));
