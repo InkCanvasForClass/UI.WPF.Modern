@@ -15,7 +15,7 @@ public sealed class ColorPickerTests
     {
         RunOnSta(() =>
         {
-            var picker = new ColorPicker();
+            var picker = new global::iNKORE.UI.WPF.Modern.Controls.ColorPicker();
             var expected = Color.FromArgb(128, 12, 34, 56);
             var eventRaised = false;
             picker.SelectedColorChanged += (_, args) =>
@@ -37,7 +37,7 @@ public sealed class ColorPickerTests
     {
         RunOnSta(() =>
         {
-            var picker = new ColorPicker
+            var picker = new global::iNKORE.UI.WPF.Modern.Controls.ColorPicker
             {
                 SelectedColor = Color.FromArgb(90, 10, 20, 30),
                 IsAlphaEnabled = false
