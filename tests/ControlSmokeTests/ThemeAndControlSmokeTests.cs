@@ -294,6 +294,10 @@ public sealed class ThemeAndControlSmokeTests
         var application = Application.Current ?? new Application();
         application.ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
+        var themeResources = new ThemeResources();
+        ((ISupportInitialize)themeResources).BeginInit();
+        ((ISupportInitialize)themeResources).EndInit();
+        application.Resources.MergedDictionaries.Add(themeResources);
         application.Resources.MergedDictionaries.Add(new XamlControlsResources());
 
         var themeControlTypes = new[]
