@@ -96,8 +96,16 @@ public sealed class ColorPickerTests
 
                 Assert.Equal(expectedColor, picker.ColorLabel);
                 Assert.Equal(expectedRecent, picker.RecentColorsLabel);
-                Assert.False(string.IsNullOrWhiteSpace(picker.PresetsLabel));
-                Assert.False(string.IsNullOrWhiteSpace(picker.SpectrumAutomationName));
+                Assert.All(new[]
+                {
+                    picker.OpacityLabel, picker.HexLabel, picker.PresetsLabel,
+                    picker.RedLabel, picker.GreenLabel, picker.BlueLabel,
+                    picker.SpectrumAutomationName, picker.HueAutomationName,
+                    picker.OpacityAutomationName, picker.HexAutomationName,
+                    picker.RedAutomationName, picker.GreenAutomationName,
+                    picker.BlueAutomationName, picker.PresetAutomationName,
+                    picker.RecentAutomationName
+                }, value => Assert.False(string.IsNullOrWhiteSpace(value)));
             }
             finally
             {
