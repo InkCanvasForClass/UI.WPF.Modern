@@ -23,7 +23,7 @@ public sealed class ColorPickerTests
                     UriKind.Relative)
             };
 
-            Assert.True(dictionary.Contains(typeof(ColorPicker)));
+            Assert.True(dictionary.Contains(typeof(global::iNKORE.UI.WPF.Modern.Controls.ColorPicker)));
             Assert.Contains(dictionary.MergedDictionaries,
                 merged => merged.Contains("DefaultTextBoxStyle"));
         });
