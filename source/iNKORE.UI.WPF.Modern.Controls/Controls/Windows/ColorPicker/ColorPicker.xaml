@@ -4,7 +4,7 @@
     xmlns:local="clr-namespace:iNKORE.UI.WPF.Modern.Controls">
 
     <Style TargetType="{x:Type local:ColorPicker}">
-        <Setter Property="MinWidth" Value="120"/>
+        <Setter Property="MinWidth" Value="156"/>
         <Setter Property="Height" Value="36"/>
         <Setter Property="Foreground" Value="{DynamicResource TextControlForeground}"/>
         <Setter Property="Background" Value="{DynamicResource TextControlBackground}"/>
@@ -14,35 +14,70 @@
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:ColorPicker}">
                     <Grid>
-                        <ToggleButton x:Name="PART_ToggleButton" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
-                                      Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                      BorderThickness="{TemplateBinding BorderThickness}" Padding="8,4" Focusable="True">
+                        <ToggleButton x:Name="PART_ToggleButton"
+                                      IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                      Background="{TemplateBinding Background}"
+                                      Foreground="{TemplateBinding Foreground}"
+                                      BorderBrush="{TemplateBinding BorderBrush}"
+                                      BorderThickness="{TemplateBinding BorderThickness}"
+                                      Padding="8,4" Focusable="True">
                             <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Border Width="24" Height="20" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="2">
-                                        <Border.Background>
-                                            <SolidColorBrush Color="{Binding SelectedColor, RelativeSource={RelativeSource TemplatedParent}}"/>
-                                        </Border.Background>
-                                    </Border>
-                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Text="{Binding SelectedColor, RelativeSource={RelativeSource TemplatedParent}}"/>
-                                </StackPanel>
-                                <TextBlock Grid.Column="1" Text="&#xE70D;" FontFamily="{DynamicResource SymbolThemeFontFamily}" VerticalAlignment="Center"/>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Width="22" Height="22" CornerRadius="3"
+                                        BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                                    <Border.Background>
+                                        <SolidColorBrush Color="{Binding SelectedColor, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                    </Border.Background>
+                                </Border>
+                                <TextBlock Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center"
+                                           Text="{Binding SelectedColor, RelativeSource={RelativeSource TemplatedParent}, StringFormat={}{0}}"/>
+                                <TextBlock Grid.Column="2" Text="&#xE70D;"
+                                           FontFamily="{DynamicResource SymbolThemeFontFamily}"
+                                           VerticalAlignment="Center"/>
                             </Grid>
                         </ToggleButton>
-                        <Popup x:Name="PART_Popup" Placement="Bottom" PlacementTarget="{Binding ElementName=PART_ToggleButton}"
+
+                        <Popup x:Name="PART_Popup"
+                               Placement="Bottom"
+                               PlacementTarget="{Binding ElementName=PART_ToggleButton}"
                                IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
                                StaysOpen="False" AllowsTransparency="True" Focusable="False">
-                            <Border Width="300" Margin="0,4,0,0" Padding="14"
-                                    Background="{DynamicResource TextControlBackground}"
-                                    BorderBrush="{DynamicResource TextControlBorderBrush}" BorderThickness="1"
-                                    CornerRadius="8">
+                            <Border Width="320" Margin="0,4,0,0" Padding="16"
+                                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
+                                    BorderThickness="1" CornerRadius="8">
                                 <StackPanel>
-                                    <TextBlock Text="Color" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
-                                    <local:ColorSpectrum x:Name="PART_Spectrum" Height="150" Margin="0,0,0,12" Focusable="True"/>
-                                    <DockPanel Margin="0,0,0,10">
-                                        <TextBlock Text="Hue" Width="42" VerticalAlignment="Center"/>
-                                        <Slider x:Name="PART_HueSlider" Minimum="0" Maximum="360" Value="210" IsMoveToPointEnabled="True">
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Color" FontSize="14" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center"/>
+                                        <Border Grid.Column="1" Width="42" Height="28" CornerRadius="4"
+                                                BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}" BorderThickness="1">
+                                            <Border.Background>
+                                                <SolidColorBrush Color="{Binding SelectedColor, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                            </Border.Background>
+                                        </Border>
+                                    </Grid>
+
+                                    <local:ColorSpectrum x:Name="PART_Spectrum" Height="164"
+                                                         Margin="0,0,0,14" Focusable="True"/>
+
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="58"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Hue" VerticalAlignment="Center"/>
+                                        <Slider x:Name="PART_HueSlider" Grid.Column="1"
+                                                Minimum="0" Maximum="360" Value="210"
+                                                IsMoveToPointEnabled="True" VerticalAlignment="Center">
                                             <Slider.Background>
                                                 <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
                                                     <GradientStop Color="#FFFF0000" Offset="0"/>
@@ -55,19 +90,64 @@
                                                 </LinearGradientBrush>
                                             </Slider.Background>
                                         </Slider>
-                                    </DockPanel>
-                                    <DockPanel x:Name="PART_AlphaPanel" Margin="0,0,0,10">
-                                        <TextBlock Text="Opacity" Width="42" VerticalAlignment="Center"/>
-                                        <Slider x:Name="PART_AlphaSlider" Minimum="0" Maximum="255" Value="255" IsMoveToPointEnabled="True"/>
-                                    </DockPanel>
-                                    <DockPanel>
-                                        <TextBlock Text="HEX" Width="42" VerticalAlignment="Center"/>
-                                        <TextBox x:Name="PART_HexTextBox" MinWidth="100" Text="#FF4285F4" Padding="6,3"/>
-                                    </DockPanel>
+                                    </Grid>
+
+                                    <Grid x:Name="PART_AlphaPanel" Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="58"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Opacity" VerticalAlignment="Center"/>
+                                        <Slider x:Name="PART_AlphaSlider" Grid.Column="1"
+                                                Minimum="0" Maximum="255" Value="255"
+                                                IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
+                                    </Grid>
+
+                                    <Grid Margin="0,0,0,14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="58"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="HEX" VerticalAlignment="Center"/>
+                                        <TextBox x:Name="PART_HexTextBox" Grid.Column="1"
+                                                 MinWidth="100" Padding="8,5"
+                                                 VerticalContentAlignment="Center"/>
+                                    </Grid>
+
+                                    <TextBlock Text="Recent colors" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                    <ItemsControl x:Name="PART_RecentColors">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Width="28" Height="28" Margin="0,0,7,7"
+                                                        Padding="2" BorderThickness="1"
+                                                        BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
+                                                        Background="Transparent" Tag="{Binding}"
+                                                        ToolTip="{Binding}"
+                                                        AutomationProperties.Name="{Binding}"
+                                                        Focusable="True">
+                                                    <Border CornerRadius="2">
+                                                        <Border.Background>
+                                                            <SolidColorBrush Color="{Binding}"/>
+                                                        </Border.Background>
+                                                    </Border>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </StackPanel>
                             </Border>
                         </Popup>
                     </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
