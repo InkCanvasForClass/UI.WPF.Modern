@@ -47,34 +47,76 @@ namespace iNKORE.UI.WPF.Modern.Controls
         {
             if (Equals(m_vectorID, vectorID))
             {
-                RemoveAt(indexInOriginalVector);
-            }
-
-            for (int i = 0; i < m_indexesInOriginalVector.Count; i++)
-            {
-                var v = m_indexesInOriginalVector[i];
-                if (v > indexInOriginalVector)
+                var index = IndexFromIndexInOriginalVector(indexInOriginalVector);
+                if (index >= 0)
                 {
-                    m_indexesInOriginalVector[i]--;
+                    m_vector.RemoveAt(index);
+                    m_indexesInOriginalVector.RemoveAt(index);
+                    m_positionsByOriginalIndex.Remove(indexInOriginalVector);
                 }
             }
 
+            int firstAffected = FindFirstOriginalIndexGreaterThan(indexInOriginalVector);
+            if (firstAffected == m_indexesInOriginalVector.Count)
+            {
+                return;
+            }
+
+            // Only keys in the shifted suffix change. Keep the unaffected prefix intact
+            // instead of clearing and rebuilding the complete dictionary.
+            for (int i = firstAffected; i < m_indexesInOriginalVector.Count; i++)
+            {
+                int oldIndex = m_indexesInOriginalVector[i];
+                m_positionsByOriginalIndex.Remove(oldIndex);
+                int newIndex = oldIndex - 1;
+                m_indexesInOriginalVector[i] = newIndex;
+                m_positionsByOriginalIndex.Add(newIndex, i);
+            }
         }
 
         public void OnRawDataInsert(int preferIndex, int indexInOriginalVector, T value, SplitVectorID vectorID)
         {
-            for (int i = 0; i < m_indexesInOriginalVector.Count; i++)
+            // If this insertion is after every item in this split vector, no existing
+            // original index or split position needs to move.
+            if (m_indexesInOriginalVector.Count == 0 ||
+                m_indexesInOriginalVector[m_indexesInOriginalVector.Count - 1] < indexInOriginalVector)
             {
-                var v = m_indexesInOriginalVector[i];
-                if (v > indexInOriginalVector)
+                if (Equals(m_vectorID, vectorID))
                 {
-                    m_indexesInOriginalVector[i]++;
+                    int splitIndex = m_indexesInOriginalVector.Count;
+                    m_vector.Add(value);
+                    m_indexesInOriginalVector.Add(indexInOriginalVector);
+                    m_positionsByOriginalIndex.Add(indexInOriginalVector, splitIndex);
                 }
+
+                return;
+            }
+
+            // Existing items at the insertion index also move right, so include
+            // the first equal raw index in the shifted suffix.
+            int firstAffected = FindFirstOriginalIndexAtOrAfter(indexInOriginalVector);
+            // Shift keys upward from the end so a new key cannot collide with an
+            // old key that has not been removed yet.
+            for (int i = m_indexesInOriginalVector.Count - 1; i >= firstAffected; i--)
+            {
+                int oldIndex = m_indexesInOriginalVector[i];
+                m_positionsByOriginalIndex.Remove(oldIndex);
+                int newIndex = oldIndex + 1;
+                m_indexesInOriginalVector[i] = newIndex;
+                m_positionsByOriginalIndex.Add(newIndex, i);
             }
 
             if (Equals(m_vectorID, vectorID))
             {
-                InsertAt(preferIndex, indexInOriginalVector, value);
+                m_vector.Insert(preferIndex, value);
+                m_indexesInOriginalVector.Insert(preferIndex, indexInOriginalVector);
+                m_positionsByOriginalIndex.Add(indexInOriginalVector, preferIndex);
+
+                // The split positions of the inserted item's suffix move by one.
+                for (int i = preferIndex + 1; i < m_indexesInOriginalVector.Count; i++)
+                {
+                    m_positionsByOriginalIndex[m_indexesInOriginalVector[i]] = i;
+                }
             }
         }
 
@@ -82,8 +124,24 @@ namespace iNKORE.UI.WPF.Modern.Controls
         {
             Debug.Assert(preferIndex >= 0);
             Debug.Assert(indexInOriginalVector >= 0);
+
+            if (preferIndex == m_indexesInOriginalVector.Count)
+            {
+                // Initial population moves items in ascending raw-index order.
+                m_vector.Add(value);
+                m_indexesInOriginalVector.Add(indexInOriginalVector);
+                m_positionsByOriginalIndex.Add(indexInOriginalVector, preferIndex);
+                return;
+            }
+
             m_vector.Insert(preferIndex, value);
             m_indexesInOriginalVector.Insert(preferIndex, indexInOriginalVector);
+            m_positionsByOriginalIndex.Add(indexInOriginalVector, preferIndex);
+
+            for (int i = preferIndex + 1; i < m_indexesInOriginalVector.Count; i++)
+            {
+                m_positionsByOriginalIndex[m_indexesInOriginalVector[i]] = i;
+            }
         }
 
         public void Replace(int indexInOriginalVector, T value)
@@ -100,15 +158,22 @@ namespace iNKORE.UI.WPF.Modern.Controls
         {
             m_vector.Clear();
             m_indexesInOriginalVector.Clear();
+            m_positionsByOriginalIndex.Clear();
         }
 
         public void RemoveAt(int indexInOriginalVector)
         {
             Debug.Assert(indexInOriginalVector >= 0);
             var index = IndexFromIndexInOriginalVector(indexInOriginalVector);
-            Debug.Assert(index < m_indexesInOriginalVector.Count);
+            Debug.Assert(index >= 0 && index < m_indexesInOriginalVector.Count);
             m_vector.RemoveAt(index);
             m_indexesInOriginalVector.RemoveAt(index);
+            m_positionsByOriginalIndex.Remove(indexInOriginalVector);
+
+            for (int i = index; i < m_indexesInOriginalVector.Count; i++)
+            {
+                m_positionsByOriginalIndex[m_indexesInOriginalVector[i]] = i;
+            }
         }
 
         public int IndexOf(T value)
@@ -125,12 +190,49 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         public int IndexFromIndexInOriginalVector(int indexInOriginalVector)
         {
-            var pos = m_indexesInOriginalVector.IndexOf(indexInOriginalVector);
-            if (pos != -1)
+            return m_positionsByOriginalIndex.TryGetValue(indexInOriginalVector, out var position)
+                ? position
+                : -1;
+        }
+
+        private int FindFirstOriginalIndexGreaterThan(int originalIndex)
+        {
+            int low = 0;
+            int high = m_indexesInOriginalVector.Count;
+            while (low < high)
             {
-                return pos;
+                int middle = low + ((high - low) / 2);
+                if (m_indexesInOriginalVector[middle] <= originalIndex)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
+                }
             }
-            return -1;
+
+            return low;
+        }
+
+        private int FindFirstOriginalIndexAtOrAfter(int originalIndex)
+        {
+            int low = 0;
+            int high = m_indexesInOriginalVector.Count;
+            while (low < high)
+            {
+                int middle = low + ((high - low) / 2);
+                if (m_indexesInOriginalVector[middle] < originalIndex)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
+
+            return low;
         }
 
         int Size() { return m_indexesInOriginalVector.Count; }
@@ -138,6 +240,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
         SplitVectorID m_vectorID;
         Collection<T> m_vector;
         List<int> m_indexesInOriginalVector = new List<int>();
+        Dictionary<int, int> m_positionsByOriginalIndex = new Dictionary<int, int>();
         Func<T, int> m_indexFunctionFromDataSource;
     }
 
@@ -193,36 +296,54 @@ namespace iNKORE.UI.WPF.Modern.Controls
         public void MoveItemsToVector(int start, int end, SplitVectorID newVectorID)
         {
             Debug.Assert(start >= 0 && end <= RawDataSize());
+
+            // Calculate the insertion point once instead of recounting the raw prefix
+            // for every item in a bulk move.
+            int preferredIndex = RangeCount(0, start, newVectorID);
             for (int i = start; i < end; i++)
             {
-                MoveItemToVector(i, newVectorID);
+                if (Equals(m_flags[i], newVectorID))
+                {
+                    preferredIndex++;
+                    continue;
+                }
+
+                MoveItemToVector(i, newVectorID, preferredIndex);
+                preferredIndex++;
             }
         }
 
         public void MoveItemToVector(int index, SplitVectorID newVectorID)
         {
             Debug.Assert(index >= 0 && index < RawDataSize());
+            MoveItemToVector(index, newVectorID, GetPreferIndex(index, newVectorID));
+        }
 
+        private void MoveItemToVector(int index, SplitVectorID newVectorID, int preferredIndex)
+        {
             if (!Equals(m_flags[index], newVectorID))
             {
-                // remove from the old vector
+                var oldVectorID = m_flags[index];
+
                 if (GetVectorForItem(index) is { } splitVector)
                 {
                     splitVector.RemoveAt(index);
                 }
 
-                // change flag
                 m_flags[index] = newVectorID;
 
-                // insert item to vector which matches with the newVectorID
                 if (m_splitVectors[Convert.ToInt32(newVectorID)] is { } toVector)
                 {
-                    int pos = GetPreferIndex(index, newVectorID);
-
                     var value = GetAt(index);
-                    toVector.InsertAt(pos, index, value);
+                    toVector.InsertAt(preferredIndex, index, value);
                 }
+
+                OnItemMovedToVector(index, oldVectorID, newVectorID);
             }
+        }
+
+        protected virtual void OnItemMovedToVector(int index, SplitVectorID oldVectorID, SplitVectorID newVectorID)
+        {
         }
 
         internal virtual int IndexOf(T value) => 0;

@@ -412,7 +412,29 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
             void OnCollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
             {
-                UpdateBackStackDepth();
+                // Navigation history changes are frequent. Keep the depth in O(1) for
+                // incremental mutations instead of recounting the entire journal each time.
+                switch (e.Action)
+                {
+                    case NotifyCollectionChangedAction.Add when e.NewItems != null:
+                        BackStackDepth += e.NewItems.Count;
+                        break;
+
+                    case NotifyCollectionChangedAction.Remove when e.OldItems != null:
+                        BackStackDepth = Math.Max(0, BackStackDepth - e.OldItems.Count);
+                        break;
+
+                    case NotifyCollectionChangedAction.Replace when e.NewItems != null && e.OldItems != null:
+                        BackStackDepth = Math.Max(0, BackStackDepth + e.NewItems.Count - e.OldItems.Count);
+                        break;
+
+                    case NotifyCollectionChangedAction.Move:
+                        break;
+
+                    default:
+                        UpdateBackStackDepth();
+                        break;
+                }
             }
         }
 

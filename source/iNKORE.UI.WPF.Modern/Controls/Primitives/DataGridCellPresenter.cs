@@ -9,16 +9,6 @@ namespace iNKORE.UI.WPF.Modern.Controls.Primitives
     /// </summary>
     public class DataGridCellPresenter : ContentPresenter
     {
-        /// <summary>
-        /// Initializes a new instance of the DataGridCellPresenter class.
-        /// </summary>
-        public DataGridCellPresenter()
-        {
-            _currencyVisualHelper = new BorderHelper(this);
-            _focusVisualPrimaryHelper = new BorderHelper(this);
-            _focusVisualSecondaryHelper = new BorderHelper(this);
-        }
-
         #region Background
 
         public static readonly DependencyProperty BackgroundProperty =
@@ -45,12 +35,18 @@ namespace iNKORE.UI.WPF.Modern.Controls.Primitives
                 typeof(DataGridCellPresenter),
                 new FrameworkPropertyMetadata(
                     null,
-                    FrameworkPropertyMetadataOptions.AffectsRender));
+                    FrameworkPropertyMetadataOptions.AffectsRender,
+                    OnCurrencyVisualBrushChanged));
 
         public Brush CurrencyVisualBrush
         {
             get => (Brush)GetValue(CurrencyVisualBrushProperty);
             set => SetValue(CurrencyVisualBrushProperty, value);
+        }
+
+        private static void OnCurrencyVisualBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            ((DataGridCellPresenter)d)._currencyVisualPen = null;
         }
 
         #endregion
@@ -75,7 +71,7 @@ namespace iNKORE.UI.WPF.Modern.Controls.Primitives
 
         private static void OnCurrencyVisualThicknessChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
-            ((DataGridCellPresenter)d)._currencyVisualHelper.ClearPenCache();
+            ((DataGridCellPresenter)d)._currencyVisualPen = null;
         }
 
         #endregion
@@ -89,12 +85,18 @@ namespace iNKORE.UI.WPF.Modern.Controls.Primitives
                 typeof(DataGridCellPresenter),
                 new FrameworkPropertyMetadata(
                     null,
-                    FrameworkPropertyMetadataOptions.AffectsRender));
+                    FrameworkPropertyMetadataOptions.AffectsRender,
+                    OnFocusVisualPrimaryBrushChanged));
 
         public Brush FocusVisualPrimaryBrush
         {
             get => (Brush)GetValue(FocusVisualPrimaryBrushProperty);
             set => SetValue(FocusVisualPrimaryBrushProperty, value);
+        }
+
+        private static void OnFocusVisualPrimaryBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            ((DataGridCellPresenter)d)._focusVisualPrimaryPen = null;
         }
 
         #endregion
@@ -119,7 +121,7 @@ namespace iNKORE.UI.WPF.Modern.Controls.Primitives
 
         private static void OnFocusVisualPrimaryThicknessChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
-            ((DataGridCellPresenter)d)._focusVisualPrimaryHelper.ClearPenCache();
+            ((DataGridCellPresenter)d)._focusVisualPrimaryPen = null;
         }
 
         #endregion
@@ -133,12 +135,18 @@ namespace iNKORE.UI.WPF.Modern.Controls.Primitives
                 typeof(DataGridCellPresenter),
                 new FrameworkPropertyMetadata(
                     null,
-                    FrameworkPropertyMetadataOptions.AffectsRender));
+                    FrameworkPropertyMetadataOptions.AffectsRender,
+                    OnFocusVisualSecondaryBrushChanged));
 
         public Brush FocusVisualSecondaryBrush
         {
             get => (Brush)GetValue(FocusVisualSecondaryBrushProperty);
             set => SetValue(FocusVisualSecondaryBrushProperty, value);
+        }
+
+        private static void OnFocusVisualSecondaryBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            ((DataGridCellPresenter)d)._focusVisualSecondaryPen = null;
         }
 
         #endregion
@@ -163,7 +171,7 @@ namespace iNKORE.UI.WPF.Modern.Controls.Primitives
 
         private static void OnFocusVisualSecondaryThicknessChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
-            ((DataGridCellPresenter)d)._focusVisualSecondaryHelper.ClearPenCache();
+            ((DataGridCellPresenter)d)._focusVisualSecondaryPen = null;
         }
 
         #endregion
@@ -214,79 +222,51 @@ namespace iNKORE.UI.WPF.Modern.Controls.Primitives
 
             if (IsCurrencyVisualVisible)
             {
-                _currencyVisualHelper.DrawBorder(dc, CurrencyVisualBrush, CurrencyVisualThickness);
+                DrawBorder(dc, CurrencyVisualBrush, CurrencyVisualThickness, ref _currencyVisualPen);
             }
 
             if (IsFocusVisualVisible)
             {
-                double focusVisualPrimaryThickness = FocusVisualPrimaryThickness;
-                _focusVisualPrimaryHelper.DrawBorder(dc, FocusVisualPrimaryBrush, focusVisualPrimaryThickness);
-                _focusVisualSecondaryHelper.DrawBorder(dc, FocusVisualSecondaryBrush, FocusVisualSecondaryThickness, focusVisualPrimaryThickness);
+                double primaryThickness = FocusVisualPrimaryThickness;
+                DrawBorder(dc, FocusVisualPrimaryBrush, primaryThickness, ref _focusVisualPrimaryPen);
+                DrawBorder(dc, FocusVisualSecondaryBrush, FocusVisualSecondaryThickness, ref _focusVisualSecondaryPen, primaryThickness);
             }
         }
 
-        private class BorderHelper
+        private void DrawBorder(
+            DrawingContext dc,
+            Brush brush,
+            double thickness,
+            ref Pen penCache,
+            double margin = 0)
         {
-            private readonly UIElement _owner;
-
-            public BorderHelper(UIElement owner)
+            if (thickness <= 0 || brush == null)
             {
-                _owner = owner;
+                return;
             }
 
-            private Size RenderSize => _owner.RenderSize;
-
-            private Pen PenCache { get; set; }
-
-            public void ClearPenCache()
+            Pen pen = penCache;
+            if (pen == null)
             {
-                PenCache = null;
-            }
-
-            public void DrawBorder(
-                DrawingContext dc,
-                Brush brush,
-                double thickness,
-                double margin = 0)
-            {
-                if (thickness > 0 && brush != null)
+                pen = new Pen(brush, thickness);
+                if (brush.IsFrozen)
                 {
-                    Pen pen = PenCache;
-                    if (pen == null)
-                    {
-                        pen = new Pen(brush, thickness);
-
-                        if (brush.IsFrozen)
-                        {
-                            pen.Freeze();
-                        }
-
-                        PenCache = pen;
-                    }
-
-                    double halfThickness = thickness * 0.5;
-
-                    Rect rect = new Rect(
-                        new Point(margin + halfThickness,
-                                  margin + halfThickness),
-                        new Point(RenderSize.Width - margin - halfThickness,
-                                  RenderSize.Height - margin - halfThickness));
-
-                    //GuidelineSet guidelines = new GuidelineSet();
-                    //guidelines.GuidelinesX.Add(rect.Left + halfThickness);
-                    //guidelines.GuidelinesX.Add(rect.Right + halfThickness);
-                    //guidelines.GuidelinesY.Add(rect.Top + halfThickness);
-                    //guidelines.GuidelinesY.Add(rect.Bottom + halfThickness);
-
-                    //dc.PushGuidelineSet(guidelines);
-                    dc.DrawRectangle(null, pen, rect);
-                    //dc.Pop();
+                    pen.Freeze();
                 }
+
+                penCache = pen;
             }
+
+            double halfThickness = thickness * 0.5;
+            Rect rect = new Rect(
+                new Point(margin + halfThickness, margin + halfThickness),
+                new Point(RenderSize.Width - margin - halfThickness, RenderSize.Height - margin - halfThickness));
+
+            dc.DrawRectangle(null, pen, rect);
         }
 
-        private readonly BorderHelper _currencyVisualHelper;
-        private readonly BorderHelper _focusVisualPrimaryHelper;
-        private readonly BorderHelper _focusVisualSecondaryHelper;
+        private Pen _currencyVisualPen;
+        private Pen _focusVisualPrimaryPen;
+        private Pen _focusVisualSecondaryPen;
     }
 }

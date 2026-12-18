@@ -17,7 +17,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Interop;
-using System.Threading;
 
 namespace iNKORE.UI.WPF.Modern.Gallery
 {
@@ -34,22 +33,16 @@ namespace iNKORE.UI.WPF.Modern.Gallery
 
         private async void InitialzeApp()
         {
-            await Task.Delay(1);
             Common.WindowHelper.TrackWindow(this);
             ThemeHelper.Initialize();
             await ControlInfoDataSource.Instance.GetRealmsAsync();
             SubscribeToResourcesChanged();
 
-            new Thread(() =>
-            {
-                Thread.Sleep(2000);
-                DispatcherHelper.RunOnMainThread(() =>
-                {
-                    NavigationRootPage NavigationRootPage = new NavigationRootPage();
-                    Content = NavigationRootPage;
-                    BackdropHelper.Apply(this, BackdropType.Mica, true);
-                });
-            }).Start();
+            // The splash screen is already visible while the data source initializes.
+            // Do not add a fixed background-thread delay before creating the first page:
+            // the awaited initialization above is the actual readiness boundary.
+            Content = new NavigationRootPage();
+            BackdropHelper.Apply(this, BackdropType.Mica, true);
         }
 
         protected override void OnSourceInitialized(EventArgs e)

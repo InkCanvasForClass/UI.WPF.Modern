@@ -344,20 +344,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         internal UIElement GetElementFromIndexImpl(int index)
         {
-            UIElement result = null;
-
-            var children = Children;
-            for (int i = 0; i < children.Count && result == null; ++i)
-            {
-                var element = children[i];
-                var virtInfo = TryGetVirtualizationInfo(element);
-                if (virtInfo != null && virtInfo.IsRealized && virtInfo.Index == index)
-                {
-                    result = element;
-                }
-            }
-
-            return result;
+            return ViewManager.TryGetRealizedElement(index);
         }
 
         internal UIElement GetOrCreateElementImpl(int index)

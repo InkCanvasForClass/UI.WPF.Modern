@@ -40,11 +40,18 @@ jobs:
         id: version
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -like 'v*') { $arg = "-p:Version=$($env:GITHUB_REF_NAME.Substring(1))" }
-          else { $arg = "-p:VersionSuffix=ci.$env:GITHUB_RUN_NUMBER" }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -like 'v*') {
+            $version = $env:GITHUB_REF_NAME.Substring(1)
+          }
+          else {
+            # Resolve the complete version once, then pass Version (not only VersionSuffix) to every project.
+            $version = msbuild source/iNKORE.UI.WPF.Modern.Controls/iNKORE.UI.WPF.Modern.Controls.csproj -getProperty:Version "-p:VersionSuffix=ci.$env:GITHUB_RUN_NUMBER"
+          }
+          $arg = "-p:Version=$version"
           "VERSION_ARG=$arg" >> $env:GITHUB_ENV
-          # The version the package should come out with; test-package checks it against this.
-          $version = msbuild source/iNKORE.UI.WPF.Modern.Controls/iNKORE.UI.WPF.Modern.Controls.csproj -getProperty:Version $arg
+          # WPF markup compilation builds temporary projects; expose the informational version through their environment too.
+          "CIAssemblyInformationalVersion=$version" >> $env:GITHUB_ENV
+          # The package and every assembly must carry the same version.
           "version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Build solution
@@ -52,12 +59,38 @@ jobs:
         run: >-
           msbuild iNKORE.UI.WPF.Modern.sln -restore
           -p:Configuration=Release "-p:Platform=Any CPU" -p:ContinuousIntegrationBuild=true $env:VERSION_ARG
+          -p:CIAssemblyInformationalVersion=${{ steps.version.outputs.version }}
+
+      - name: Inspect generated assembly version attributes
+        shell: pwsh
+        run: |
+          Get-ChildItem source -Recurse -Filter *.VersionInfo.g.cs |
+            Where-Object { $_.FullName -match '[\\/]net6\.0-windows10\.0\.18362\.0[\\/]' } |
+            ForEach-Object {
+              Write-Host "=== $($_.FullName) ==="
+              Get-Content $_.FullName
+            }
+
+      - name: Build ListView performance harness
+        shell: pwsh
+        run: >-
+          msbuild tests/Performance/ListViewPerformance.csproj -restore
+          -p:Configuration=Release "-p:Platform=Any CPU" -p:ContinuousIntegrationBuild=true $env:VERSION_ARG
+          -p:CIAssemblyInformationalVersion=${{ steps.version.outputs.version }}
+
+      - name: Setup .NET SDK for WPF tests
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Run control smoke tests
+        run: dotnet test tests/ControlSmokeTests/ControlSmokeTests.csproj --configuration Release --logger "console;verbosity=normal"
 
       - name: Pack
         shell: pwsh
         run: >-
           msbuild source/iNKORE.UI.WPF.Modern.Controls/iNKORE.UI.WPF.Modern.Controls.csproj -t:Pack -p:NoBuild=true
-          -p:Configuration=Release -p:ContinuousIntegrationBuild=true $env:VERSION_ARG
+          -p:Configuration=Release -p:ContinuousIntegrationBuild=true -p:PackageVersion=${{ steps.version.outputs.version }} $env:VERSION_ARG
 
       # name@version keeps the boundary between name and version clear. The nupkg keeps NuGet's id.version.nupkg
       # name on purpose: local folder feeds find packages by that file name, so renaming it breaks restore (NU1102).

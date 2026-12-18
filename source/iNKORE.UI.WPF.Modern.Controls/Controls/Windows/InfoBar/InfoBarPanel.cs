@@ -1,8 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -169,8 +165,9 @@ namespace iNKORE.UI.WPF.Modern.Controls.Primitives
 
             var children = Children;
             var childCount = children.Count;
-            foreach (UIElement child in children)
+            for (int i = 0; i < childCount; i++)
             {
+                var child = children[i];
                 child.Measure(availableSize);
                 var childDesiredSize = child.DesiredSize;
 
@@ -241,10 +238,12 @@ namespace iNKORE.UI.WPF.Modern.Controls.Primitives
                 double verticalOffset = verticalOrientationPadding.Top;
 
                 bool hasPreviousElement = false;
-                foreach (UIElement child in Children)
+                var children = Children;
+                var childCount = children.Count;
+                for (int i = 0; i < childCount; i++)
                 {
-                    var childAsFe = child as FrameworkElement;
-                    if (childAsFe != null)
+                    var child = children[i] as FrameworkElement;
+                    if (child != null)
                     {
                         var desiredSize = child.DesiredSize;
                         if (desiredSize.Width != 0 && desiredSize.Height != 0)

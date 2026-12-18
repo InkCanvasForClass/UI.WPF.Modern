@@ -119,26 +119,45 @@ namespace iNKORE.UI.WPF.Modern.Controls
             }
         }
 
+        public int ConvertPrimaryIndexToOriginalIndex(int indexInPrimary)
+        {
+            var vector = GetVector(NavigationViewSplitVectorID.PrimaryList);
+            return vector != null ? vector.IndexToIndexInOriginalVector(indexInPrimary) : -1;
+        }
+
         public List<int> ConvertPrimaryIndexToIndex(List<int> indexesInPrimary)
         {
-            List<int> indexes = null;
-            if (indexesInPrimary.Count > 0)
+            if (indexesInPrimary.Count == 0)
             {
-                var vector = GetVector(NavigationViewSplitVectorID.PrimaryList);
-                if (vector != null)
-                {
-                    // transform PrimaryList index to OrignalVector index
-                    indexes = indexesInPrimary.Select(index =>
-                    {
-                        return vector.IndexToIndexInOriginalVector(index);
-                    }).ToList();
-                }
+                return new List<int>();
             }
-            return indexes ?? new List<int>();
+
+            var vector = GetVector(NavigationViewSplitVectorID.PrimaryList);
+            if (vector == null)
+            {
+                return new List<int>();
+            }
+
+            // Avoid LINQ iterator and repeated List growth in the navigation measure path.
+            var indexes = new List<int>(indexesInPrimary.Count);
+            for (int i = 0; i < indexesInPrimary.Count; i++)
+            {
+                indexes.Add(vector.IndexToIndexInOriginalVector(indexesInPrimary[i]));
+            }
+
+            return indexes;
         }
 
         public int ConvertOriginalIndexToIndex(int originalIndex)
         {
+            // Collection notifications can invalidate an original index before callers
+            // finish translating it. Return the standard "not found" value rather than
+            // indexing the split-vector flags outside the current raw data range.
+            if (originalIndex < 0 || originalIndex >= Size())
+            {
+                return -1;
+            }
+
             var vector = GetVector(IsItemInPrimaryList(originalIndex) ? NavigationViewSplitVectorID.PrimaryList : NavigationViewSplitVectorID.OverflowList);
             return vector.IndexFromIndexInOriginalVector(originalIndex);
         }
@@ -168,28 +187,27 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         public int GetNavigationViewItemCountInPrimaryList()
         {
-            int count = 0;
-            for (int i = 0; i < Size(); i++)
+            if (!m_isPrimaryNavigationViewItemCountCacheValid)
             {
-                if (IsItemInPrimaryList(i) && IsContainerNavigationViewItem(i))
+                int count = 0;
+                for (int i = 0; i < Size(); i++)
                 {
-                    count++;
+                    if (IsItemInPrimaryList(i) && IsContainerNavigationViewItem(i))
+                    {
+                        count++;
+                    }
                 }
+
+                m_cachedPrimaryNavigationViewItemCount = count;
+                m_isPrimaryNavigationViewItemCountCacheValid = true;
             }
-            return count;
+
+            return m_cachedPrimaryNavigationViewItemCount;
         }
 
         public int GetNavigationViewItemCountInTopNav()
         {
-            int count = 0;
-            for (int i = 0; i < Size(); i++)
-            {
-                if (IsContainerNavigationViewItem(i))
-                {
-                    count++;
-                }
-            }
-            return count;
+            return m_navigationViewItemCountInTopNav;
         }
 
         public void UpdateWidthForPrimaryItem(int indexInPrimary, double width)
@@ -204,16 +222,22 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         public double WidthRequiredToRecoveryAllItemsToPrimary()
         {
-            var width = 0.0;
-            for (int i = 0; i < Size(); i++)
+            if (!m_isOverflowItemWidthCacheValid)
             {
-                if (!IsItemInPrimaryList(i))
+                var width = 0.0;
+                for (int i = 0; i < Size(); i++)
                 {
-                    width += GetWidthForItem(i);
+                    if (!IsItemInPrimaryList(i))
+                    {
+                        width += GetWidthForItem(i);
+                    }
                 }
+
+                m_cachedOverflowItemWidth = width;
+                m_isOverflowItemWidthCacheValid = true;
             }
-            width -= m_overflowButtonCachedWidth;
-            return Math.Max(0f, width);
+
+            return Math.Max(0f, m_cachedOverflowItemWidth - m_overflowButtonCachedWidth);
         }
 
         public bool HasInvalidWidth(List<int> items)
@@ -253,6 +277,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
         public void InvalidWidthCache()
         {
             ResetAttachedData(-1.0f);
+            InvalidateOverflowWidthCache();
         }
 
         public double OverflowButtonWidth()
@@ -278,16 +303,21 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         private void OnDataSourceChanged(object sender, NotifyCollectionChangedEventArgs args)
         {
+            InvalidateOverflowWidthCache();
+            InvalidatePrimaryNavigationViewItemCountCache();
+
             switch (args.Action)
             {
                 case NotifyCollectionChangedAction.Add:
                     {
+                        m_navigationViewItemCountInTopNav += CountNavigationViewItems(args.NewItems);
                         OnInsertAt(args.NewStartingIndex, args.NewItems.Count);
                         break;
                     }
 
                 case NotifyCollectionChangedAction.Remove:
                     {
+                        m_navigationViewItemCountInTopNav -= CountNavigationViewItems(args.OldItems);
                         OnRemoveAt(args.OldStartingIndex, args.OldItems.Count);
                         break;
                     }
@@ -295,11 +325,14 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 case NotifyCollectionChangedAction.Reset:
                     {
                         OnClear();
+                        m_navigationViewItemCountInTopNav = CountNavigationViewItems(m_dataSource);
                         break;
                     }
 
                 case NotifyCollectionChangedAction.Replace:
                     {
+                        m_navigationViewItemCountInTopNav += CountNavigationViewItems(args.NewItems)
+                            - CountNavigationViewItems(args.OldItems);
                         OnRemoveAt(args.OldStartingIndex, args.OldItems.Count);
                         OnInsertAt(args.NewStartingIndex, args.NewItems.Count);
                         break;
@@ -324,10 +357,30 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         private void SetWidthForItem(int index, double width)
         {
-            if (IsValidWidth(width))
+            if (IsValidWidth(width) && AttachedData(index) != width)
             {
                 AttachedData(index, width);
+                InvalidateOverflowWidthCache();
             }
+        }
+
+        protected override void OnItemMovedToVector(
+            int index,
+            NavigationViewSplitVectorID oldVectorID,
+            NavigationViewSplitVectorID newVectorID)
+        {
+            InvalidateOverflowWidthCache();
+            InvalidatePrimaryNavigationViewItemCountCache();
+        }
+
+        private void InvalidateOverflowWidthCache()
+        {
+            m_isOverflowItemWidthCacheValid = false;
+        }
+
+        private void InvalidatePrimaryNavigationViewItemCountCache()
+        {
+            m_isPrimaryNavigationViewItemCountCacheValid = false;
         }
 
         private void ChangeDataSource(ItemsSourceView newValue)
@@ -343,9 +396,12 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 }
 
                 Clear();
+                InvalidateOverflowWidthCache();
+                InvalidatePrimaryNavigationViewItemCountCache();
 
                 m_dataSource = newValue;
                 SyncAndInitVectorFlagsWithID(NavigationViewSplitVectorID.NotInitialized, DefaultAttachedData());
+                m_navigationViewItemCountInTopNav = CountNavigationViewItems(newValue);
 
                 if (newValue != null)
                 {
@@ -364,14 +420,46 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         private bool IsContainerNavigationViewItem(int index)
         {
-            bool isContainerNavigationViewItem = true;
+            return IsContainerNavigationViewItem(GetAt(index));
+        }
 
-            var item = GetAt(index);
-            if (item != null && (item is NavigationViewItemHeader || item is NavigationViewItemSeparator))
+        private static bool IsContainerNavigationViewItem(object item)
+        {
+            return item == null || !(item is NavigationViewItemHeader || item is NavigationViewItemSeparator);
+        }
+
+        private static int CountNavigationViewItems(IList items)
+        {
+            int count = 0;
+            if (items != null)
             {
-                isContainerNavigationViewItem = false;
+                for (int i = 0; i < items.Count; i++)
+                {
+                    if (IsContainerNavigationViewItem(items[i]))
+                    {
+                        count++;
+                    }
+                }
             }
-            return isContainerNavigationViewItem;
+
+            return count;
+        }
+
+        private static int CountNavigationViewItems(ItemsSourceView items)
+        {
+            int count = 0;
+            if (items != null)
+            {
+                for (int i = 0; i < items.Count; i++)
+                {
+                    if (IsContainerNavigationViewItem(items.GetAt(i)))
+                    {
+                        count++;
+                    }
+                }
+            }
+
+            return count;
         }
 
         private bool IsContainerNavigationViewHeader(int index)
@@ -390,6 +478,11 @@ namespace iNKORE.UI.WPF.Modern.Controls
         // If the raw datasource is the same, we don't need to create new ItemsSourceView object.
         object m_rawDataSource;
         Action<NotifyCollectionChangedEventArgs> m_dataChangeCallback;
+        int m_navigationViewItemCountInTopNav;
         double m_overflowButtonCachedWidth;
+        double m_cachedOverflowItemWidth;
+        bool m_isOverflowItemWidthCacheValid;
+        int m_cachedPrimaryNavigationViewItemCount;
+        bool m_isPrimaryNavigationViewItemCountCacheValid;
     }
 }

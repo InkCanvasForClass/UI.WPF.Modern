@@ -55,12 +55,46 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 virtInfo.KeepAlive = true;
             }
 
+            if (virtInfo.IsRealized)
+            {
+                RegisterRealizedElement(element, virtInfo.Index);
+            }
+
             return element;
+        }
+
+        public UIElement TryGetRealizedElement(int index)
+        {
+            if (m_realizedElementsByIndex.TryGetValue(index, out var cachedElement))
+            {
+                if (cachedElement != null)
+                {
+                    var cachedInfo = ItemsRepeater.TryGetVirtualizationInfo(cachedElement);
+                    if (cachedInfo != null && cachedInfo.IsRealized && cachedInfo.Index == index)
+                    {
+                        return cachedElement;
+                    }
+                }
+
+                // A null entry represents multiple realized elements at the same index.
+                // Re-scan only this uncommon ambiguous/stale index to preserve the old
+                // first-child-wins behavior without imposing a scan on normal lookups.
+                m_realizedElementsByIndex.Remove(index);
+            }
+            else if (m_nonRealizedIndices.Contains(index))
+            {
+                // NavigationView may probe every source index while calculating overflow.
+                // Remember misses so off-viewport indices do not repeatedly scan all children.
+                return null;
+            }
+
+            return FindAndCacheRealizedElement(index);
         }
 
         public void ClearElement(UIElement element, bool isClearedDueToCollectionChange)
         {
             var virtInfo = ItemsRepeater.GetVirtualizationInfo(element);
+            UnregisterRealizedElement(element, virtInfo.Index);
             int index = virtInfo.Index;
             bool cleared =
                 ClearElementToUniqueIdResetPool(element, virtInfo) ||
@@ -113,6 +147,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
             m_owner.OnElementClearing(element);
 
             var virtInfo = ItemsRepeater.GetVirtualizationInfo(element);
+            UnregisterRealizedElement(element, virtInfo.Index);
             virtInfo.MoveOwnershipToElementFactory();
 
             // During creation of this object, we were the one setting the DataContext, so clear it now.
@@ -365,6 +400,80 @@ namespace iNKORE.UI.WPF.Modern.Controls
                         break;
                     }
 
+                case NotifyCollectionChangedAction.Move:
+                    {
+                        int oldStartIndex = args.OldStartingIndex;
+                        int newStartIndex = args.NewStartingIndex;
+                        int movedCount = args.OldItems?.Count ?? 0;
+                        if (oldStartIndex < 0 || newStartIndex < 0 || movedCount == 0)
+                        {
+                            throw new ArgumentException("Move notification must include valid old/new indices and moved items.", nameof(args));
+                        }
+
+                        // A move changes the index of every realized item in the affected
+                        // interval. Update all indices before rebuilding the lookup cache so
+                        // transient duplicate indices cannot evict a valid cache entry.
+                        var changedElements = new List<(UIElement Element, int OldIndex, int NewIndex)>();
+                        var children = m_owner.Children;
+                        for (int i = 0; i < children.Count; ++i)
+                        {
+                            var element = children[i];
+                            var virtInfo = ItemsRepeater.GetVirtualizationInfo(element);
+                            if (!virtInfo.IsRealized)
+                            {
+                                continue;
+                            }
+
+                            int oldIndex = virtInfo.Index;
+                            int newIndex = oldIndex;
+                            if (oldIndex >= oldStartIndex && oldIndex < oldStartIndex + movedCount)
+                            {
+                                newIndex = newStartIndex + oldIndex - oldStartIndex;
+                            }
+                            else if (oldStartIndex < newStartIndex &&
+                                oldIndex >= oldStartIndex + movedCount &&
+                                oldIndex < newStartIndex + movedCount)
+                            {
+                                newIndex = oldIndex - movedCount;
+                            }
+                            else if (newStartIndex < oldStartIndex &&
+                                oldIndex >= newStartIndex &&
+                                oldIndex < oldStartIndex)
+                            {
+                                newIndex = oldIndex + movedCount;
+                            }
+
+                            if (newIndex != oldIndex)
+                            {
+                                virtInfo.UpdateIndex(newIndex);
+                                changedElements.Add((element, oldIndex, newIndex));
+                            }
+                        }
+
+                        m_realizedElementsByIndex.Clear();
+                        m_nonRealizedIndices.Clear();
+                        for (int i = 0; i < children.Count; ++i)
+                        {
+                            var element = children[i];
+                            var virtInfo = ItemsRepeater.TryGetVirtualizationInfo(element);
+                            if (virtInfo != null && virtInfo.IsRealized)
+                            {
+                                RegisterRealizedElement(element, virtInfo.Index);
+                            }
+                        }
+
+                        InvalidateRealizedIndicesHeldByLayout();
+                        foreach (var changedElement in changedElements)
+                        {
+                            m_owner.OnElementIndexChanged(
+                                changedElement.Element,
+                                changedElement.OldIndex,
+                                changedElement.NewIndex);
+                        }
+
+                        break;
+                    }
+
                 case NotifyCollectionChangedAction.Reset:
                     {
                         // If we get multiple resets back to back before
@@ -439,6 +548,26 @@ namespace iNKORE.UI.WPF.Modern.Controls
         // and non-virtualizing hosts.
         private UIElement GetElementIfAlreadyHeldByLayout(int index)
         {
+            if (m_realizedElementsByIndex.TryGetValue(index, out var cachedElement)
+                && cachedElement != null)
+            {
+                var cachedInfo = ItemsRepeater.TryGetVirtualizationInfo(cachedElement);
+                if (cachedInfo != null && cachedInfo.IsRealized && cachedInfo.Index == index)
+                {
+                    if (!cachedInfo.IsHeldByLayout)
+                    {
+                        // A unique cached element that is pinned/reset-owned cannot be returned
+                        // to the layout. The original scan would also have returned null.
+                        return null;
+                    }
+
+                    // Keep the same range bookkeeping performed by the original child scan.
+                    m_firstRealizedElementIndexHeldByLayout = Math.Min(m_firstRealizedElementIndexHeldByLayout, index);
+                    m_lastRealizedElementIndexHeldByLayout = Math.Max(m_lastRealizedElementIndexHeldByLayout, index);
+                    return cachedElement;
+                }
+            }
+
             UIElement element = null;
 
             bool cachedFirstLastIndicesInvalid = m_firstRealizedElementIndexHeldByLayout == FirstRealizedElementIndexDefault;
@@ -461,6 +590,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
                     {
                         // Only give back elements held by layout. If someone else is holding it, they will be served by other methods.
                         int childIndex = virtInfo.Index;
+                        RegisterRealizedElement(child, childIndex);
                         m_firstRealizedElementIndexHeldByLayout = Math.Min(m_firstRealizedElementIndexHeldByLayout, childIndex);
                         m_lastRealizedElementIndexHeldByLayout = Math.Max(m_lastRealizedElementIndexHeldByLayout, childIndex);
                         if (virtInfo.Index == index)
@@ -866,8 +996,76 @@ namespace iNKORE.UI.WPF.Modern.Controls
             var oldIndex = virtInfo.Index;
             if (oldIndex != index)
             {
+                UnregisterRealizedElement(element, oldIndex);
                 virtInfo.UpdateIndex(index);
+                if (virtInfo.IsRealized)
+                {
+                    RegisterRealizedElement(element, index);
+                }
                 m_owner.OnElementIndexChanged(element, oldIndex, index);
+            }
+        }
+
+        private UIElement FindAndCacheRealizedElement(int index)
+        {
+            UIElement result = null;
+            var children = m_owner.Children;
+            for (int i = 0; i < children.Count; ++i)
+            {
+                var child = children[i];
+                var virtInfo = ItemsRepeater.TryGetVirtualizationInfo(child);
+                if (virtInfo != null && virtInfo.IsRealized && virtInfo.Index == index)
+                {
+                    if (result != null)
+                    {
+                        m_realizedElementsByIndex[index] = null;
+                        return result;
+                    }
+
+                    result = child;
+                }
+            }
+
+            if (result != null)
+            {
+                m_nonRealizedIndices.Remove(index);
+                m_realizedElementsByIndex[index] = result;
+            }
+            else
+            {
+                m_nonRealizedIndices.Add(index);
+            }
+
+            return result;
+        }
+
+        private void RegisterRealizedElement(UIElement element, int index)
+        {
+            m_nonRealizedIndices.Remove(index);
+            if (m_realizedElementsByIndex.TryGetValue(index, out var existing))
+            {
+                if (existing != element)
+                {
+                    // Duplicate realized indices are unusual (for example during transitional
+                    // animation states). Preserve correctness by marking this key ambiguous.
+                    m_realizedElementsByIndex[index] = null;
+                }
+            }
+            else
+            {
+                m_realizedElementsByIndex.Add(index, element);
+            }
+        }
+
+        private void UnregisterRealizedElement(UIElement element, int index)
+        {
+            m_nonRealizedIndices.Remove(index);
+            if (m_realizedElementsByIndex.TryGetValue(index, out var existing)
+                && (existing == null || existing == element))
+            {
+                // For an ambiguous key, rebuild lazily on the next lookup so another element
+                // with the same index is not accidentally hidden.
+                m_realizedElementsByIndex.Remove(index);
             }
         }
 
@@ -909,6 +1107,13 @@ namespace iNKORE.UI.WPF.Modern.Controls
         // Pinned elements that are currently owned by layout are *NOT* in this pool.
         private readonly List<PinnedElementInfo> m_pinnedPool = new List<PinnedElementInfo>();
         private readonly UniqueIdElementPool m_resetPool;
+
+        // Fast path for repeated realized-index lookups. Null values mark duplicate indices
+        // and deliberately fall back to a scan to preserve legacy child-order semantics.
+        private readonly Dictionary<int, UIElement> m_realizedElementsByIndex = new Dictionary<int, UIElement>();
+        // Cache misses as well as hits: repeated probes for virtualized items otherwise
+        // scan the complete realized child collection every time.
+        private readonly HashSet<int> m_nonRealizedIndices = new HashSet<int>();
 
         // _lastFocusedElement is listed in _pinnedPool.
         // It has to be an element we own (i.e. a direct child).

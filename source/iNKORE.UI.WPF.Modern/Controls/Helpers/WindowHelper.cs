@@ -218,16 +218,30 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
             {
                 var newBackdrop = GetSystemBackdropType(window);
 
-                if (e.OldValue is BackdropType oldBackdrop &&
-                    (oldBackdrop.GetActualBackdropType() == BackdropType.Acrylic10 || newBackdrop.GetActualBackdropType() == BackdropType.Acrylic10
-                        && oldBackdrop.GetActualBackdropType() != newBackdrop.GetActualBackdropType()))
+                if (e.OldValue is BackdropType oldBackdrop)
                 {
-                    BackdropHelper.Remove(window);
+                    var oldActualBackdrop = oldBackdrop.GetActualBackdropType();
+                    var newActualBackdrop = newBackdrop.GetActualBackdropType();
+
+                    // Different requested values can resolve to the same native material
+                    // (for example Acrylic and Acrylic10 on older Windows builds). In that
+                    // case the existing DWM backdrop and WPF chrome are already correct.
+                    if (oldActualBackdrop == newActualBackdrop)
+                    {
+                        return;
+                    }
+
+                    if (oldActualBackdrop == BackdropType.Acrylic10 || newActualBackdrop == BackdropType.Acrylic10)
+                    {
+                        BackdropHelper.Remove(window);
+                    }
                 }
 
+                // SetWindowStyle updates WindowChrome for both initial activation and
+                // already-initialized windows. Applying the native backdrop does not change
+                // chrome, so a second UpdateWindowChrome call here only repeats the work.
                 SetWindowStyle(window);
-                BackdropHelper.Apply(window, GetSystemBackdropType(window));
-                UpdateWindowChrome(window);
+                BackdropHelper.Apply(window, newBackdrop);
             }
         }
 
@@ -254,7 +268,14 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
 
         private static void OnAcrylic10ColorChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
-            OnSystemBackdropTypeChanged(d, e);
+            if (d is Window window &&
+                GetSystemBackdropType(window).GetActualBackdropType() == BackdropType.Acrylic10)
+            {
+                // A tint update only changes the Acrylic 10 native backdrop. Reapplying
+                // the window style, theme handlers and chrome here needlessly invalidates
+                // the Window template and slows down live color/theme adjustments.
+                BackdropHelper.Apply(window, GetSystemBackdropType(window));
+            }
         }
 
         #endregion
@@ -408,10 +429,35 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
 
         #endregion
 
+        private static readonly DependencyProperty ModernWindowStyleResourceAppliedProperty =
+            DependencyProperty.RegisterAttached(
+                "ModernWindowStyleResourceApplied",
+                typeof(bool),
+                typeof(WindowHelper),
+                new PropertyMetadata(false));
+
+        private static readonly DependencyProperty ModernWindowLoadedInitializationCompletedProperty =
+            DependencyProperty.RegisterAttached(
+                "ModernWindowLoadedInitializationCompleted",
+                typeof(bool),
+                typeof(WindowHelper),
+                new PropertyMetadata(false));
+
         public static void SetWindowStyle(Window window)
         {
             bool isModern = DependencyPropertyHelper.GetValueSource(window, UseModernWindowStyleProperty).BaseValueSource != BaseValueSource.Default && GetUseModernWindowStyle(window);
-       
+
+            if (isModern && (bool)window.GetValue(ModernWindowStyleResourceAppliedProperty))
+            {
+                // Backdrop changes update the attached property and the native chrome.
+                // The Window style resource and lifecycle subscriptions are already in place;
+                // reapplying them would rebuild style resources and repeat native setup.
+                UpdateWindowChrome(window);
+                UpdateShouldDisplayManualBorder(window);
+                return;
+            }
+
+            
             //var backdrop = GetSystemBackdropType(window);
 
             //bool isUseMica = new BackdropType[] { BackdropType.Mica, BackdropType.Tabbed, BackdropType.Acrylic11 }.Contains(backdrop); //DependencyPropertyHelper.GetValueSource(window, SystemBackdropTypeProperty).BaseValueSource != BaseValueSource.Default;
@@ -452,6 +498,7 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
                 window.Closed += OnModernWindowClosed;
 
                 window.SetResourceReference(FrameworkElement.StyleProperty, TheWindowStyleKey);
+                window.SetValue(ModernWindowStyleResourceAppliedProperty, true);
 
                 //if (isUseMica)
                 //{
@@ -499,6 +546,9 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
             }
             else
             {
+                window.Loaded -= OnModernWindowLoaded;
+                window.ClearValue(ModernWindowLoadedInitializationCompletedProperty);
+                window.ClearValue(ModernWindowStyleResourceAppliedProperty);
                 window.ClearValue(FrameworkElement.StyleProperty);
                 window.RemoveDarkMode();
             }
@@ -544,9 +594,18 @@ namespace iNKORE.UI.WPF.Modern.Controls.Helpers
         {
             if (sender is Window window)
             {
-                // This is needed to fix the issue with the window not being loaded correctly
-                WindowChrome.SetWindowChrome(window, (WindowChrome.GetWindowChrome(window)?.Clone() as WindowChrome) ?? WindowChrome.GetWindowChrome(window));
+                if ((bool)window.GetValue(ModernWindowLoadedInitializationCompletedProperty))
+                {
+                    return;
+                }
 
+                window.SetValue(ModernWindowLoadedInitializationCompletedProperty, true);
+
+                // This is needed once per modern-style activation to initialize the loaded window.
+                // Repeating it for every backdrop change cloned WindowChrome and repeated native
+                // title-bar work even though the HWND and its chrome had not changed.
+                var chrome = WindowChrome.GetWindowChrome(window);
+                WindowChrome.SetWindowChrome(window, (chrome?.Clone() as WindowChrome) ?? chrome);
                 window.RemoveTitleBar();
             }
         }
