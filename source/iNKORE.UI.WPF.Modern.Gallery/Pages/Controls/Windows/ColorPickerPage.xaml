@@ -1,0 +1,80 @@
+<ui:Page
+    x:Class="iNKORE.UI.WPF.Modern.Gallery.Pages.Controls.Windows.ColorPickerPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:local="clr-namespace:iNKORE.UI.WPF.Modern.Gallery"
+    xmlns:ui="http://schemas.inkore.net/lib/ui/wpf/modern"
+    Title="ColorPicker"
+    d:DesignWidth="800"
+    mc:Ignorable="d">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="{StaticResource ControlPageContentMargin}">
+            <TextBlock
+                Margin="0,0,0,16"
+                Text="Choose a color from the popup. Use the Gallery page header to switch between Light and Dark themes and verify that the picker follows the active theme."
+                TextWrapping="Wrap" />
+
+            <local:ControlExample
+                x:Name="Example1"
+                HeaderText="A popup ColorPicker with live color preview.">
+                <local:ControlExample.Example>
+                    <StackPanel>
+                        <ui:ColorPicker
+                            x:Name="PrimaryPicker"
+                            Width="220"
+                            HorizontalAlignment="Left"
+                            IsAlphaEnabled="True"
+                            SelectedColor="#FF4285F4"
+                            SelectedColorChanged="ColorPicker_SelectedColorChanged" />
+                        <Border
+                            x:Name="PrimaryPreview"
+                            Width="220"
+                            Height="56"
+                            Margin="0,16,0,8"
+                            HorizontalAlignment="Left"
+                            Background="#FF4285F4"
+                            BorderBrush="{DynamicResource TextControlBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="4" />
+                        <TextBlock x:Name="PrimaryColorValue" Text="#FF4285F4" />
+                    </StackPanel>
+                </local:ControlExample.Example>
+                <local:ControlExample.Options>
+                    <StackPanel>
+                        <CheckBox
+                            Content="Enable alpha channel"
+                            IsChecked="{Binding IsAlphaEnabled, ElementName=PrimaryPicker, Mode=TwoWay}" />
+                        <TextBlock
+                            Margin="0,8,0,0"
+                            Text="The selected color and preview update while you interact with the popup."
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </local:ControlExample.Options>
+            </local:ControlExample>
+
+            <local:ControlExample
+                x:Name="Example2"
+                Margin="0,20,0,0"
+                HeaderText="Popup placement near the lower edge.">
+                <local:ControlExample.Example>
+                    <Grid Height="230" VerticalAlignment="Bottom">
+                        <ui:ColorPicker
+                            x:Name="EdgePicker"
+                            Width="220"
+                            VerticalAlignment="Bottom"
+                            HorizontalAlignment="Right"
+                            IsAlphaEnabled="True"
+                            SelectedColor="#FFE74856" />
+                    </Grid>
+                </local:ControlExample.Example>
+                <local:ControlExample.Options>
+                    <TextBlock
+                        Text="Open this picker near the bottom of the sample area to inspect how the popup is positioned when space below the control is limited."
+                        TextWrapping="Wrap" />
+                </local:ControlExample.Options>
+            </local:ControlExample>
+        </StackPanel>
+    </ScrollViewer>
+</ui:Page>
