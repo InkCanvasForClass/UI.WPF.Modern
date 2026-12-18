@@ -45,7 +45,7 @@
                                Placement="Bottom"
                                PlacementTarget="{Binding ElementName=PART_ToggleButton}"
                                IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
-                               StaysOpen="False" AllowsTransparency="True" Focusable="False">
+                               StaysOpen="True" AllowsTransparency="True" Focusable="False">
                             <Border Width="320" Margin="0,4,0,0" Padding="16"
                                     Background="{DynamicResource TextControlBackground}"
                                     BorderBrush="{DynamicResource TextControlBorderBrush}"
