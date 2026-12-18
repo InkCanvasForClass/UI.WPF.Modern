@@ -47,8 +47,8 @@
                                IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
                                StaysOpen="False" AllowsTransparency="True" Focusable="False">
                             <Border Width="320" Margin="0,4,0,0" Padding="16"
-                                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                                    BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
+                                    Background="{DynamicResource TextControlBackground}"
+                                    BorderBrush="{DynamicResource TextControlBorderBrush}"
                                     BorderThickness="1" CornerRadius="8">
                                 <StackPanel>
                                     <Grid Margin="0,0,0,12">
@@ -59,7 +59,7 @@
                                         <TextBlock Text="Color" FontSize="14" FontWeight="SemiBold"
                                                    VerticalAlignment="Center"/>
                                         <Border Grid.Column="1" Width="42" Height="28" CornerRadius="4"
-                                                BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}" BorderThickness="1">
+                                                BorderBrush="{DynamicResource TextControlBorderBrush}" BorderThickness="1">
                                             <Border.Background>
                                                 <SolidColorBrush Color="{Binding SelectedColor, RelativeSource={RelativeSource TemplatedParent}}"/>
                                             </Border.Background>
@@ -125,7 +125,7 @@
                                             <DataTemplate>
                                                 <Button Width="28" Height="28" Margin="0,0,7,7"
                                                         Padding="2" BorderThickness="1"
-                                                        BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
+                                                        BorderBrush="{DynamicResource TextControlBorderBrush}"
                                                         Background="Transparent" Tag="{Binding}"
                                                         ToolTip="{Binding}"
                                                         AutomationProperties.Name="{Binding}"
