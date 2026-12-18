@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Threading;
 using System.Windows;
 using System.Windows.Media;
@@ -75,6 +76,45 @@ public sealed class ColorPickerTests
             Assert.Contains(Colors.White, picker.PresetColors);
             Assert.Contains(Colors.Black, picker.PresetColors);
             Assert.Contains(Color.FromRgb(0x21, 0x96, 0xF3), picker.PresetColors);
+        });
+    }
+
+    [Theory]
+    [InlineData("en-US", "Color", "Recent colors")]
+    [InlineData("zh-Hans", "颜色", "最近使用的颜色")]
+    [InlineData("zh-Hant", "色彩", "最近使用的色彩")]
+    [InlineData("ja", "色", "最近使用した色")]
+    public void Labels_follow_the_current_ui_culture(string cultureName, string expectedColor, string expectedRecent)
+    {
+        RunOnSta(() =>
+        {
+            var originalCulture = CultureInfo.CurrentUICulture;
+            try
+            {
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+                var picker = new global::iNKORE.UI.WPF.Modern.Controls.ColorPicker();
+
+                Assert.Equal(expectedColor, picker.ColorLabel);
+                Assert.Equal(expectedRecent, picker.RecentColorsLabel);
+                Assert.False(string.IsNullOrWhiteSpace(picker.PresetsLabel));
+                Assert.False(string.IsNullOrWhiteSpace(picker.SpectrumAutomationName));
+            }
+            finally
+            {
+                CultureInfo.CurrentUICulture = originalCulture;
+            }
+        });
+    }
+
+    [Fact]
+    public void High_contrast_state_exposes_the_current_system_setting()
+    {
+        RunOnSta(() =>
+        {
+            var picker = new global::iNKORE.UI.WPF.Modern.Controls.ColorPicker();
+
+            Assert.Equal(SystemParameters.HighContrast, picker.IsHighContrast);
+            Assert.True(global::iNKORE.UI.WPF.Modern.Controls.ColorPicker.IsHighContrastProperty.ReadOnly);
         });
     }
 
