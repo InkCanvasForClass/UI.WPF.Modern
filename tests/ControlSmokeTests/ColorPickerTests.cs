@@ -49,6 +49,22 @@ public sealed class ColorPickerTests
     }
 
     [Fact]
+    public void Recent_colors_collection_is_available_and_defaults_to_ten_entries()
+    {
+        RunOnSta(() =>
+        {
+            var picker = new global::iNKORE.UI.WPF.Modern.Controls.ColorPicker();
+            var recent = Color.FromRgb(12, 34, 56);
+
+            picker.RecentColors.Add(recent);
+
+            Assert.Equal(10, picker.MaxRecentColors);
+            Assert.Single(picker.RecentColors);
+            Assert.Equal(recent, picker.RecentColors[0]);
+        });
+    }
+
+    [Fact]
     public void Spectrum_exposes_bounded_hsv_selection_values()
     {
         RunOnSta(() =>
