@@ -200,9 +200,36 @@ namespace iNKORE.UI.WPF.Modern.Controls
         private void OnOwnerWindowPreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
             if (!IsDropDownOpen) return;
+
             var source = e.OriginalSource as DependencyObject;
-            if (source != null && FindAncestor<ColorPicker>(source) == this) return;
+            // Popup content lives in a separate presentation source, so it is not
+            // a visual descendant of this ColorPicker. Treat it as part of the
+            // control; otherwise every spectrum/slider/text-box click dismisses
+            // the popup before the input control can process the mouse event.
+            if (source != null &&
+                (FindAncestor<ColorPicker>(source) == this ||
+                 IsDescendantOf(source, _popup?.Child)))
+                return;
+
             IsDropDownOpen = false;
+        }
+
+        private static bool IsDescendantOf(DependencyObject element, DependencyObject ancestor)
+        {
+            if (element == null || ancestor == null) return false;
+
+            var current = element;
+            while (current != null)
+            {
+                if (ReferenceEquals(current, ancestor)) return true;
+
+                if (current is Visual || current is System.Windows.Media.Media3D.Visual3D)
+                    current = VisualTreeHelper.GetParent(current);
+                else
+                    current = LogicalTreeHelper.GetParent(current);
+            }
+
+            return false;
         }
 
         private void OnOwnerWindowDeactivated(object sender, EventArgs e)
