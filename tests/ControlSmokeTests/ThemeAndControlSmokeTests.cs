@@ -12,6 +12,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using System.Windows.Shell;
+using iNKORE.UI.WPF.Modern;
 using iNKORE.UI.WPF.Modern.Controls;
 using iNKORE.UI.WPF.Modern.Controls.Helpers;
 using iNKORE.UI.WPF.Modern.Controls.Primitives;
@@ -34,6 +35,7 @@ public sealed class ThemeAndControlSmokeTests
             RunScenario("Theme/control loading", VerifyThemeResourcesAndControls, failures);
             RunScenario("Acrylic tint update avoids window style reset", VerifyAcrylicTintUpdateDoesNotResetWindowStyle, failures);
             RunScenario("Backdrop changes reuse initialized window style and chrome", VerifyBackdropChangesReuseWindowStyleAndChrome, failures);
+            RunScenario("Requested theme switching updates a loaded window", VerifyRequestedThemeSwitching, failures);
             RunScenario("Nested scroll boundary", VerifyWheelAtBoundaryBubblesWithoutStickingAnimation, failures);
             RunScenario("ScrollViewer unload cancels pending wheel work", VerifyScrollViewerUnloadedCancelsPendingWheelWork, failures);
             RunScenario("ScrollViewer content viewport cell", VerifyScrollViewerPresenterUsesViewportCell, failures);
@@ -152,6 +154,50 @@ public sealed class ThemeAndControlSmokeTests
         WindowHelper.SetAcrylic10Color(window, Colors.CornflowerBlue);
 
         Assert.Same(existingStyle, window.Style);
+    }
+
+    private static void VerifyRequestedThemeSwitching()
+    {
+        var window = new Window
+        {
+            Width = 360,
+            Height = 240,
+            Content = new StackPanel
+            {
+                Children =
+                {
+                    new Button { Content = "Theme-aware button" },
+                    new TextBlock { Text = "Theme-aware text" },
+                    new TextBox { Text = "Theme-aware input" }
+                }
+            },
+            ShowInTaskbar = false,
+            ShowActivated = false
+        };
+
+        try
+        {
+            ThemeManager.SetRequestedTheme(window, ElementTheme.Light);
+            window.Show();
+            PumpDispatcher(window.Dispatcher, 50);
+
+            ThemeManager.SetRequestedTheme(window, ElementTheme.Dark);
+            PumpDispatcher(window.Dispatcher, 50);
+            Assert.Equal(ElementTheme.Dark, ThemeManager.GetRequestedTheme(window));
+            Assert.Equal(ElementTheme.Dark, ThemeManager.GetActualTheme(window));
+
+            ThemeManager.SetRequestedTheme(window, ElementTheme.Light);
+            PumpDispatcher(window.Dispatcher, 50);
+            Assert.Equal(ElementTheme.Light, ThemeManager.GetActualTheme(window));
+        }
+        finally
+        {
+            if (window.IsVisible)
+            {
+                window.Close();
+                PumpDispatcher(Application.Current.Dispatcher, 50);
+            }
+        }
     }
 
     private static void VerifyFrameBackStackDepth()
