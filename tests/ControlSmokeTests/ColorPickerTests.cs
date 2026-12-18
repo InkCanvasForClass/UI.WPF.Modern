@@ -1,6 +1,8 @@
 using System;
 using System.Globalization;
 using System.Threading;
+using System.Linq;
+using System.Windows.Controls;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -11,6 +13,25 @@ namespace iNKORE.UI.WPF.Modern.ControlSmokeTests;
 
 public sealed class ColorPickerTests
 {
+    [Fact]
+    public void ColorPicker_template_dictionary_loads_its_textbox_theme_resources()
+    {
+        RunOnSta(() =>
+        {
+            var dictionary = new ResourceDictionary
+            {
+                Source = new Uri(
+                    "/iNKORE.UI.WPF.Modern.Controls;component/Controls/Windows/ColorPicker/ColorPicker.xaml",
+                    UriKind.Relative)
+            };
+
+            Assert.Contains(typeof(ColorPicker), dictionary.Keys.Cast<object>()
+                .OfType<Style>().Select(style => style.TargetType));
+            Assert.Contains(dictionary.MergedDictionaries,
+                merged => merged.Contains("DefaultTextBoxStyle"));
+        });
+    }
+
     [Fact]
     public void SelectedColor_is_two_way_bindable_and_raises_change_event()
     {
