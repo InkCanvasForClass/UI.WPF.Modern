@@ -317,9 +317,14 @@ namespace iNKORE.UI.WPF.Modern.Controls
             if (string.IsNullOrEmpty(value)) return;
             try
             {
-                if (!value.StartsWith("#", StringComparison.Ordinal)) value = "#" + value;
-                var parsed = (Color)ColorConverter.ConvertFromString(value);
-                if (!IsAlphaEnabled) parsed = Color.FromArgb(SelectedColor.A, parsed.R, parsed.G, parsed.B);
+                if (!TryParseHexColor(value, out var parsed))
+                {
+                    UpdateTemplateFromColor();
+                    return;
+                }
+
+                if (!IsAlphaEnabled || value.TrimStart('#').Length != 8)
+                    parsed = Color.FromArgb(SelectedColor.A, parsed.R, parsed.G, parsed.B);
                 SelectedColor = parsed;
             }
             catch (FormatException)
@@ -330,6 +335,43 @@ namespace iNKORE.UI.WPF.Modern.Controls
             {
                 UpdateTemplateFromColor();
             }
+        }
+
+        private static bool TryParseHexColor(string text, out Color color)
+        {
+            color = Colors.White;
+            var value = text?.Trim();
+            if (string.IsNullOrEmpty(value)) return false;
+            if (value.StartsWith("#", StringComparison.Ordinal)) value = value.Substring(1);
+
+            if (value.Length == 3)
+            {
+                if (!byte.TryParse(value.Substring(0, 1), System.Globalization.NumberStyles.HexNumber, null, out var r) ||
+                    !byte.TryParse(value.Substring(1, 1), System.Globalization.NumberStyles.HexNumber, null, out var g) ||
+                    !byte.TryParse(value.Substring(2, 1), System.Globalization.NumberStyles.HexNumber, null, out var b))
+                    return false;
+                color = Color.FromRgb((byte)(r * 17), (byte)(g * 17), (byte)(b * 17));
+                return true;
+            }
+
+            if (value.Length == 6 || value.Length == 8)
+            {
+                var offset = value.Length == 8 ? 2 : 0;
+                if (!byte.TryParse(value.Substring(offset, 2), System.Globalization.NumberStyles.HexNumber, null, out var red) ||
+                    !byte.TryParse(value.Substring(offset + 2, 2), System.Globalization.NumberStyles.HexNumber, null, out var green) ||
+                    !byte.TryParse(value.Substring(offset + 4, 2), System.Globalization.NumberStyles.HexNumber, null, out var blue))
+                    return false;
+
+                var alpha = (byte)255;
+                if (value.Length == 8 &&
+                    !byte.TryParse(value.Substring(0, 2), System.Globalization.NumberStyles.HexNumber, null, out alpha))
+                    return false;
+
+                color = Color.FromArgb(alpha, red, green, blue);
+                return true;
+            }
+
+            return false;
         }
 
         private void AttachRgbHandlers()
