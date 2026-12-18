@@ -400,6 +400,80 @@ namespace iNKORE.UI.WPF.Modern.Controls
                         break;
                     }
 
+                case NotifyCollectionChangedAction.Move:
+                    {
+                        int oldStartIndex = args.OldStartingIndex;
+                        int newStartIndex = args.NewStartingIndex;
+                        int movedCount = args.OldItems?.Count ?? 0;
+                        if (oldStartIndex < 0 || newStartIndex < 0 || movedCount == 0)
+                        {
+                            throw new ArgumentException("Move notification must include valid old/new indices and moved items.", nameof(args));
+                        }
+
+                        // A move changes the index of every realized item in the affected
+                        // interval. Update all indices before rebuilding the lookup cache so
+                        // transient duplicate indices cannot evict a valid cache entry.
+                        var changedElements = new List<(UIElement Element, int OldIndex, int NewIndex)>();
+                        var children = m_owner.Children;
+                        for (int i = 0; i < children.Count; ++i)
+                        {
+                            var element = children[i];
+                            var virtInfo = ItemsRepeater.GetVirtualizationInfo(element);
+                            if (!virtInfo.IsRealized)
+                            {
+                                continue;
+                            }
+
+                            int oldIndex = virtInfo.Index;
+                            int newIndex = oldIndex;
+                            if (oldIndex >= oldStartIndex && oldIndex < oldStartIndex + movedCount)
+                            {
+                                newIndex = newStartIndex + oldIndex - oldStartIndex;
+                            }
+                            else if (oldStartIndex < newStartIndex &&
+                                oldIndex >= oldStartIndex + movedCount &&
+                                oldIndex < newStartIndex + movedCount)
+                            {
+                                newIndex = oldIndex - movedCount;
+                            }
+                            else if (newStartIndex < oldStartIndex &&
+                                oldIndex >= newStartIndex &&
+                                oldIndex < oldStartIndex)
+                            {
+                                newIndex = oldIndex + movedCount;
+                            }
+
+                            if (newIndex != oldIndex)
+                            {
+                                virtInfo.UpdateIndex(newIndex);
+                                changedElements.Add((element, oldIndex, newIndex));
+                            }
+                        }
+
+                        m_realizedElementsByIndex.Clear();
+                        m_nonRealizedIndices.Clear();
+                        for (int i = 0; i < children.Count; ++i)
+                        {
+                            var element = children[i];
+                            var virtInfo = ItemsRepeater.TryGetVirtualizationInfo(element);
+                            if (virtInfo != null && virtInfo.IsRealized)
+                            {
+                                RegisterRealizedElement(element, virtInfo.Index);
+                            }
+                        }
+
+                        InvalidateRealizedIndicesHeldByLayout();
+                        foreach (var changedElement in changedElements)
+                        {
+                            m_owner.OnElementIndexChanged(
+                                changedElement.Element,
+                                changedElement.OldIndex,
+                                changedElement.NewIndex);
+                        }
+
+                        break;
+                    }
+
                 case NotifyCollectionChangedAction.Reset:
                     {
                         // If we get multiple resets back to back before
