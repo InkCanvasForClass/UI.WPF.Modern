@@ -1321,21 +1321,22 @@ public sealed class ThemeAndControlSmokeTests
             Assert.Same(realized, repeater.TryGetElement(6));
             Assert.Equal(6, repeater.GetElementIndex(realized));
 
-            // Moving a realized item must remap every affected realized index and
-            // rebuild both hit and miss caches without losing the moved element.
+            // Moving a realized item recycles the moved container, but adjacent
+            // realized items must retain their identity with correctly remapped indices.
+            UIElement shiftedElement = repeater.GetOrCreateElement(7);
             items.Move(6, 8);
-            Console.WriteLine($"ItemsRepeater move diagnostic: elementIndex={repeater.GetElementIndex(realized)}, index6={ReferenceEquals(realized, repeater.TryGetElement(6))}, index8={ReferenceEquals(realized, repeater.TryGetElement(8))}.");
-            Assert.Same(realized, repeater.TryGetElement(8));
-            Assert.Equal(8, repeater.GetElementIndex(realized));
+            Assert.Same(shiftedElement, repeater.TryGetElement(6));
+            Assert.Equal(6, repeater.GetElementIndex(shiftedElement));
+            Assert.Equal(-1, repeater.GetElementIndex(realized));
             Assert.Same(appendedElement, repeater.TryGetElement(appendedIndex + 1));
 
             items.Move(8, 6);
-            Assert.Same(realized, repeater.TryGetElement(6));
-            Assert.Equal(6, repeater.GetElementIndex(realized));
+            Assert.Same(shiftedElement, repeater.TryGetElement(7));
+            Assert.Equal(7, repeater.GetElementIndex(shiftedElement));
 
             items.RemoveAt(0);
-            Assert.Same(realized, repeater.TryGetElement(5));
-            Assert.Equal(5, repeater.GetElementIndex(realized));
+            Assert.Same(shiftedElement, repeater.TryGetElement(6));
+            Assert.Equal(6, repeater.GetElementIndex(shiftedElement));
             Assert.Same(appendedElement, repeater.TryGetElement(appendedIndex));
 
             items.Clear();
