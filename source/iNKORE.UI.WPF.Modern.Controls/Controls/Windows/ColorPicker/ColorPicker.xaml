@@ -6,7 +6,7 @@
     <Style TargetType="{x:Type local:ColorPicker}">
         <Setter Property="MinWidth" Value="156"/>
         <Setter Property="Height" Value="36"/>
-        <Setter Property="TextElement.Foreground" Value="{DynamicResource TextControlForeground}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextControlForeground}"/>
         <Setter Property="Background" Value="{DynamicResource TextControlBackground}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
