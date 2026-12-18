@@ -32,6 +32,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
         private ItemsControl _recentColorsItems;
         private bool _updatingTemplate;
         private Color _colorWhenOpened;
+        private Window _ownerWindow;
 
         public ObservableCollection<Color> RecentColors { get; } = new ObservableCollection<Color>();
         public int MaxRecentColors { get; set; } = 10;
@@ -45,6 +46,8 @@ namespace iNKORE.UI.WPF.Modern.Controls
         public ColorPicker()
         {
             SelectedColor = Colors.DodgerBlue;
+            Loaded += OnPickerLoaded;
+            Unloaded += OnPickerUnloaded;
         }
 
         public static readonly DependencyProperty SelectedColorProperty =
@@ -144,7 +147,15 @@ namespace iNKORE.UI.WPF.Modern.Controls
         {
             var picker = (ColorPicker)d;
             var isOpen = (bool)e.NewValue;
-            if (isOpen) picker._colorWhenOpened = picker.SelectedColor;
+            if (isOpen)
+            {
+                picker._colorWhenOpened = picker.SelectedColor;
+                picker.AttachOwnerWindowHandlers();
+            }
+            else
+            {
+                picker.DetachOwnerWindowHandlers();
+            }
             if (picker._popup != null && picker._popup.IsOpen != isOpen)
                 picker._popup.IsOpen = isOpen;
         }
@@ -156,6 +167,47 @@ namespace iNKORE.UI.WPF.Modern.Controls
         {
             if (IsDropDownOpen) IsDropDownOpen = false;
             RememberRecentColor(_colorWhenOpened);
+        }
+
+        private void OnPickerLoaded(object sender, RoutedEventArgs e)
+        {
+            if (IsDropDownOpen) AttachOwnerWindowHandlers();
+        }
+
+        private void OnPickerUnloaded(object sender, RoutedEventArgs e)
+        {
+            DetachOwnerWindowHandlers();
+        }
+
+        private void AttachOwnerWindowHandlers()
+        {
+            var window = Window.GetWindow(this);
+            if (window == null || ReferenceEquals(window, _ownerWindow)) return;
+            DetachOwnerWindowHandlers();
+            _ownerWindow = window;
+            _ownerWindow.PreviewMouseDown += OnOwnerWindowPreviewMouseDown;
+            _ownerWindow.Deactivated += OnOwnerWindowDeactivated;
+        }
+
+        private void DetachOwnerWindowHandlers()
+        {
+            if (_ownerWindow == null) return;
+            _ownerWindow.PreviewMouseDown -= OnOwnerWindowPreviewMouseDown;
+            _ownerWindow.Deactivated -= OnOwnerWindowDeactivated;
+            _ownerWindow = null;
+        }
+
+        private void OnOwnerWindowPreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (!IsDropDownOpen) return;
+            var source = e.OriginalSource as DependencyObject;
+            if (source != null && FindAncestor<ColorPicker>(source) == this) return;
+            IsDropDownOpen = false;
+        }
+
+        private void OnOwnerWindowDeactivated(object sender, EventArgs e)
+        {
+            if (IsDropDownOpen) IsDropDownOpen = false;
         }
 
         private void RememberRecentColor(Color color)
