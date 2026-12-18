@@ -183,7 +183,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
             try
             {
                 if (!value.StartsWith("#", StringComparison.Ordinal)) value = "#" + value;
-                var parsed = (Color)new ColorConverter().ConvertFromString(value);
+                var parsed = (Color)ColorConverter.ConvertFromString(value);
                 if (!IsAlphaEnabled) parsed = Color.FromArgb(SelectedColor.A, parsed.R, parsed.G, parsed.B);
                 SelectedColor = parsed;
             }
