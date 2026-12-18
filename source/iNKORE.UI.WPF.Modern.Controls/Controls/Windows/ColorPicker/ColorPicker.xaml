@@ -46,11 +46,11 @@
                                PlacementTarget="{Binding ElementName=PART_ToggleButton}"
                                IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
                                StaysOpen="True" AllowsTransparency="True" Focusable="False">
-                            <Border Width="300" Margin="0,4,0,0" Padding="14"
+                            <Border Width="320" Margin="0,4,0,0" Padding="14"
                                     Background="{DynamicResource TextControlBackground}"
                                     BorderBrush="{DynamicResource TextControlBorderBrush}"
                                     BorderThickness="1" CornerRadius="8">
-                                <ScrollViewer MaxHeight="520" VerticalScrollBarVisibility="Auto"
+                                <ScrollViewer MaxHeight="570" VerticalScrollBarVisibility="Auto"
                                               HorizontalScrollBarVisibility="Disabled">
                                     <StackPanel>
                                     <Grid Margin="0,0,0,12">
