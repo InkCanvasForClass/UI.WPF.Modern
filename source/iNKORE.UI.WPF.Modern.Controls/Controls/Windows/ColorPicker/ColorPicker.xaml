@@ -115,6 +115,7 @@
                                         </Border>
                                         <Slider x:Name="PART_HueSlider" Grid.Column="1" Orientation="Vertical" AutomationProperties.Name="{Binding Tag.HueAutomationName, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}"
                                                 Minimum="0" Maximum="360" Value="210" Width="24"
+                                                Foreground="Transparent"
                                                 Margin="4,0,12,0" IsMoveToPointEnabled="True"
                                                 VerticalAlignment="Stretch" HorizontalAlignment="Center">
                                             <Slider.Background>
