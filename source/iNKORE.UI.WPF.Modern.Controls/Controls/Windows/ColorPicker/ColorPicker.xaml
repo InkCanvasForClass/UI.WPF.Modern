@@ -107,14 +107,14 @@
                                     <Grid Margin="0,0,0,14">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="180"/>
-                                            <ColumnDefinition Width="72"/>
+                                            <ColumnDefinition Width="92"/>
                                         </Grid.ColumnDefinitions>
                                         <Border Grid.Column="0" Height="190" CornerRadius="8" ClipToBounds="True"
                                                 BorderBrush="{DynamicResource TextControlBorderBrush}" BorderThickness="1">
                                             <local:ColorSpectrum x:Name="PART_Spectrum" Focusable="True" AutomationProperties.Name="{Binding Tag.SpectrumAutomationName, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}"/>
                                         </Border>
                                         <Slider x:Name="PART_HueSlider" Grid.Column="1" Orientation="Vertical" AutomationProperties.Name="{Binding Tag.HueAutomationName, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}"
-                                                Minimum="0" Maximum="360" Value="210" Width="24"
+                                                Minimum="0" Maximum="360" Value="210" Width="40"
                                                 Foreground="Transparent"
                                                 Margin="4,0,36,0" IsMoveToPointEnabled="True"
                                                 VerticalAlignment="Stretch" HorizontalAlignment="Center">
