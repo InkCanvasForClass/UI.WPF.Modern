@@ -1,0 +1,241 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:iNKORE.UI.WPF.Modern.Controls">
+
+    <Style TargetType="{x:Type local:ColorPicker}">
+        <Setter Property="MinWidth" Value="156"/>
+        <Setter Property="Height" Value="36"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextControlForeground}"/>
+        <Setter Property="Background" Value="{DynamicResource ContentDialogBackground}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:ColorPicker}">
+                    <Grid>
+                        <ToggleButton x:Name="PART_ToggleButton"
+                                      IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                      Background="{TemplateBinding Background}"
+                                      Foreground="{TemplateBinding Foreground}"
+                                      BorderBrush="{TemplateBinding BorderBrush}"
+                                      BorderThickness="{TemplateBinding BorderThickness}"
+                                      Padding="8,4" Focusable="True">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Width="22" Height="22" CornerRadius="3"
+                                        BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                                    <Border.Background>
+                                        <SolidColorBrush Color="{Binding SelectedColor, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                    </Border.Background>
+                                </Border>
+                                <TextBlock Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center"
+                                           Text="{Binding SelectedColor, RelativeSource={RelativeSource TemplatedParent}, StringFormat={}{0}}"/>
+                                <TextBlock Grid.Column="2" Text="&#xE70D;"
+                                           FontFamily="{DynamicResource SymbolThemeFontFamily}"
+                                           VerticalAlignment="Center"/>
+                            </Grid>
+                        </ToggleButton>
+
+                        <Popup x:Name="PART_Popup"
+                               Placement="Bottom"
+                               PlacementTarget="{Binding ElementName=PART_ToggleButton}"
+                               IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                               Tag="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                               StaysOpen="True" AllowsTransparency="False" Focusable="False">
+                            <Border Width="370" Margin="0,4,0,0" Padding="16"
+                                    Background="{DynamicResource ContentDialogBackground}"
+                                    BorderBrush="{DynamicResource ContentDialogBorderBrush}"
+                                    BorderThickness="1" CornerRadius="8">
+                                <Border.Style>
+                                    <Style TargetType="{x:Type Border}">
+                                        <Setter Property="Background" Value="{DynamicResource TextControlBackground}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrush}"/>
+                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource TextControlForeground}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Tag.IsHighContrast, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Border.Resources>
+                                    <ResourceDictionary>
+                                        <ResourceDictionary.MergedDictionaries>
+                                            <ResourceDictionary Source="/iNKORE.UI.WPF.Modern;component/Themes/Controls/TextBox.xaml"/>
+                                        </ResourceDictionary.MergedDictionaries>
+                                        <Style TargetType="{x:Type TextBox}" BasedOn="{StaticResource DefaultTextBoxStyle}">
+                                        <Setter Property="MinHeight" Value="34"/>
+                                        <Setter Property="Padding" Value="8,5"/>
+                                        <Setter Property="VerticalContentAlignment" Value="Center"/>
+                                        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                                        <Setter Property="Margin" Value="0"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Tag.IsHighContrast, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                        </Style>
+                                    </ResourceDictionary>
+                                </Border.Resources>
+                                <ScrollViewer MaxHeight="570" VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel>
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Tag.ColorLabel, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" FontSize="14" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center"/>
+                                        <Border Grid.Column="1" Width="42" Height="28" CornerRadius="4"
+                                                BorderBrush="{DynamicResource TextControlBorderBrush}" BorderThickness="1">
+                                            <Border.Background>
+                                                <SolidColorBrush Color="{Binding SelectedColor, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                            </Border.Background>
+                                        </Border>
+                                    </Grid>
+
+                                    <Grid Margin="0,0,0,14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="180"/>
+                                            <ColumnDefinition Width="92"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Height="190" CornerRadius="8" ClipToBounds="True"
+                                                BorderBrush="{DynamicResource TextControlBorderBrush}" BorderThickness="1">
+                                            <local:ColorSpectrum x:Name="PART_Spectrum" Focusable="True" AutomationProperties.Name="{Binding Tag.SpectrumAutomationName, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}"/>
+                                        </Border>
+                                        <Slider x:Name="PART_HueSlider" Grid.Column="1" Orientation="Vertical" AutomationProperties.Name="{Binding Tag.HueAutomationName, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}"
+                                                Minimum="0" Maximum="360" Value="210" Width="40"
+                                                Foreground="Transparent"
+                                                Margin="4,0,36,0" IsMoveToPointEnabled="True"
+                                                VerticalAlignment="Stretch" HorizontalAlignment="Center">
+                                            <Slider.Background>
+                                                <LinearGradientBrush StartPoint="0.5,1" EndPoint="0.5,0">
+                                                    <GradientStop Color="#FFFF0000" Offset="0"/>
+                                                    <GradientStop Color="#FFFFFF00" Offset="0.167"/>
+                                                    <GradientStop Color="#FF00FF00" Offset="0.333"/>
+                                                    <GradientStop Color="#FF00FFFF" Offset="0.5"/>
+                                                    <GradientStop Color="#FF0000FF" Offset="0.667"/>
+                                                    <GradientStop Color="#FFFF00FF" Offset="0.833"/>
+                                                    <GradientStop Color="#FFFF0000" Offset="1"/>
+                                                </LinearGradientBrush>
+                                            </Slider.Background>
+                                        </Slider>
+                                    </Grid>
+
+                                    <Grid x:Name="PART_AlphaPanel" Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="58"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Tag.OpacityLabel, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" VerticalAlignment="Center"/>
+                                        <Slider x:Name="PART_AlphaSlider" Grid.Column="1" AutomationProperties.Name="{Binding Tag.OpacityAutomationName, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" Minimum="0" Maximum="255"
+                                                Value="255" IsMoveToPointEnabled="True" VerticalAlignment="Center"
+                                                Margin="0,0,10,0"/>
+                                    </Grid>
+
+                                    <Grid Margin="0,0,0,14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="58"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Tag.HexLabel, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" VerticalAlignment="Center"/>
+                                        <TextBox x:Name="PART_HexTextBox" Grid.Column="1" AutomationProperties.Name="{Binding Tag.HexAutomationName, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" MinWidth="100"
+                                                 Padding="8,5" VerticalContentAlignment="Center"
+                                                 FontFamily="{DynamicResource ContentControlThemeFontFamily}"/>
+                                    </Grid>
+
+                                    <TextBlock Text="{Binding Tag.PresetsLabel, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                    <ItemsControl x:Name="PART_PresetColors"
+                                                  ItemsSource="{Binding PresetColors, RelativeSource={RelativeSource TemplatedParent}}"
+                                                  Margin="0,0,0,12">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Width="22" Height="22" Margin="2" Padding="0"
+                                                        BorderThickness="1"
+                                                        Background="Transparent" Tag="{Binding}" ToolTip="{Binding}"
+                                                        AutomationProperties.Name="{Binding Tag.PresetAutomationName, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}">
+                                                    <Border Width="16" Height="16" CornerRadius="3">
+                                                        <Border.Background><SolidColorBrush Color="{Binding}"/></Border.Background>
+                                                    </Border>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,0,6,0">
+                                            <TextBlock Text="{Binding Tag.RedLabel, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" FontSize="11" Margin="0,0,0,3"/>
+                                            <TextBox x:Name="PART_RedTextBox" AutomationProperties.Name="{Binding Tag.RedAutomationName, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" Padding="8,5" VerticalContentAlignment="Center"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Margin="3,0">
+                                            <TextBlock Text="{Binding Tag.GreenLabel, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" FontSize="11" Opacity="0.65" Margin="0,0,0,3"/>
+                                            <TextBox x:Name="PART_GreenTextBox" AutomationProperties.Name="{Binding Tag.GreenAutomationName, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" Padding="6,5" FontFamily="Consolas"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Margin="6,0,0,0">
+                                            <TextBlock Text="{Binding Tag.BlueLabel, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" FontSize="11" Opacity="0.65" Margin="0,0,0,3"/>
+                                            <TextBox x:Name="PART_BlueTextBox" AutomationProperties.Name="{Binding Tag.BlueAutomationName, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" Padding="6,5" FontFamily="Consolas"/>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock Text="{Binding Tag.RecentColorsLabel, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                    <ItemsControl x:Name="PART_RecentColors">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Width="28" Height="28" Margin="0,0,7,7"
+                                                        Padding="2" BorderThickness="1"
+                                                        Background="Transparent" Tag="{Binding}"
+                                                        ToolTip="{Binding}"
+                                                        AutomationProperties.Name="{Binding Tag.RecentAutomationName, RelativeSource={RelativeSource AncestorType={x:Type Popup}}}"
+                                                        Focusable="True">
+                                                    <Border Width="20" Height="20" CornerRadius="2">
+                                                        <Border.Background>
+                                                            <SolidColorBrush Color="{Binding}"/>
+                                                        </Border.Background>
+                                                    </Border>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsHighContrast, RelativeSource={RelativeSource TemplatedParent}}" Value="True">
+                            <Setter TargetName="PART_ToggleButton" Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"/>
+                            <Setter TargetName="PART_ToggleButton" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+                            <Setter TargetName="PART_ToggleButton" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+                        </DataTrigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

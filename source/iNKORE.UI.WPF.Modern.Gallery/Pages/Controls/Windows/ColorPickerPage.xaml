@@ -1,0 +1,52 @@
+<ui:Page
+    x:Class="iNKORE.UI.WPF.Modern.Gallery.Pages.Controls.Windows.ColorPickerPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:iNKORE.UI.WPF.Modern.Gallery"
+    xmlns:ui="http://schemas.inkore.net/lib/ui/wpf/modern"
+    Title="ColorPicker"
+    d:DesignWidth="800"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+    <StackPanel>
+        <local:ControlExample x:Name="BasicExample" HeaderText="Choose a color">
+            <local:ControlExample.Example>
+                <StackPanel>
+                    <TextBlock Margin="0,0,0,8" Text="Choose a color in the saturation / brightness area, adjust hue and opacity, or enter HEX and RGB values. Preset and recent colors are available below. Click the picker button again to close the panel." TextWrapping="Wrap"/>
+                    <ui:ColorPicker x:Name="BasicColorPicker" SelectedColorChanged="OnSelectedColorChanged"/>
+                    <Border x:Name="PreviewBorder" Height="64" Margin="0,16,0,8" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource TextControlBorderBrush}">
+                        <TextBlock x:Name="PreviewText" Text="Live color preview" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="White" FontWeight="SemiBold"/>
+                    </Border>
+                    <TextBlock x:Name="HexValueText" Text="#FF4285F4" FontFamily="Consolas"/>
+                </StackPanel>
+            </local:ControlExample.Example>
+        </local:ControlExample>
+        <local:ControlExample x:Name="AlphaExample" HeaderText="ColorPicker without alpha">
+            <local:ControlExample.Example>
+                <StackPanel>
+                    <TextBlock Margin="0,0,0,8" Text="Disable opacity editing while retaining the selected color's alpha value. The HSV area, preset palette and precise RGB / HEX inputs remain available." TextWrapping="Wrap"/>
+                    <ui:ColorPicker x:Name="OpaqueColorPicker" IsAlphaEnabled="False" SelectedColor="#FF2D7D9A"/>
+                </StackPanel>
+            </local:ControlExample.Example>
+        </local:ControlExample>
+        <local:ControlExample x:Name="PlacementExample" HeaderText="Popup placement near layout edges">
+            <local:ControlExample.Example>
+                <Grid MinHeight="112">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Top">
+                        <TextBlock Margin="0,0,0,8" Text="Left side"/>
+                        <ui:ColorPicker SelectedColor="#FF107C10"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                        <TextBlock Margin="0,0,0,8" Text="Right / lower side"/>
+                        <ui:ColorPicker SelectedColor="#FFE74856"/>
+                    </StackPanel>
+                </Grid>
+            </local:ControlExample.Example>
+        </local:ControlExample>
+    </StackPanel>
+</ui:Page>

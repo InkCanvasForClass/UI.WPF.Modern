@@ -1006,22 +1006,18 @@
                 {
                     "UniqueId": "ColorPicker",
                     "Title": "ColorPicker",
-                    "Subtitle": "A control that displays a selectable color spectrum.",
+                    "Subtitle": "A compact popup color selection control.",
                     "ImagePath": "ms-appx:///Assets/ControlImages/ColorPicker.png",
                     "ImageIconPath": "ms-appx:///Assets/ControlIcons/ColorPickerIcon.png",
-                    "Description": "A selectable color spectrum.",
-                    "Content": "",
-                    "IsNew": false,
+                    "Description": "Choose a color using the HSV spectrum, hue and opacity sliders, and HEX input. The sample includes a live preview and popup placement examples.",
+                    "Content": "<p>Choose a color with the compact popup picker. Try the HSV spectrum, hue and opacity sliders, and HEX input. The live preview updates as you interact.</p><p>Open the pickers near the left and right edges to inspect popup placement. Use the Gallery theme toggle to compare Light and Dark appearances.</p><p>Look at the <i>ColorPickerPage.xaml</i> file in Visual Studio to see the full code for this page.</p>",
+                    "IsNew": true,
                     "IsUpdated": false,
                     "Docs":
                     [
                         {
                             "Title": "ColorPicker - API",
-                            "Uri": "https://docs.microsoft.com/windows/winui/api/microsoft.UI.Xaml.Controls.ColorPicker"
-                        },
-                        {
-                            "Title": "Guidelines",
-                            "Uri": "https://docs.microsoft.com/windows/apps/design/controls/color-picker"
+                            "Uri": "https://learn.microsoft.com/windows/apps/design/controls/color-picker"
                         }
                     ],
                     "RelatedControls":
