@@ -118,7 +118,7 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
     New-Item -ItemType Directory -Path $configDirectory -Force | Out-Null
     [System.IO.File]::WriteAllText(
         (Join-Path $configDirectory "Settings.json"),
-        '{"advanced":{"isEnableUriScheme":true}}',
+        '{"advanced":{"isEnableUriScheme":true},"startup":{"hasShownOobe":true}}',
         [System.Text.UTF8Encoding]::new($false))
 
     $eventsPath = Join-Path $runtimeRoot "settings-performance.jsonl"
@@ -452,7 +452,23 @@ $report = [pscustomobject]@{
             }
         }
     })
-    PreloadDispatcherSlowOperations = @($samples | ForEach-Object { $_.PreloadDispatcherSlowOperations })
+    PreloadDispatcherSlowOperations = @($samples | ForEach-Object {
+        $variant = $_.Variant
+        $iteration = $_.Iteration
+        $_.PreloadDispatcherSlowOperations | ForEach-Object {
+            [pscustomobject]@{
+                Variant = $variant
+                Iteration = $iteration
+                PostedPhase = $_.PostedPhase
+                StartedPhase = $_.StartedPhase
+                Priority = $_.Priority
+                QueueWaitMs = [double]$_.QueueWaitMs
+                InactiveDeferredMs = [double]$_.InactiveDeferredMs
+                ExecutionMs = [double]$_.ExecutionMs
+                PostingStack = [string]$_.PostingStack
+            }
+        }
+    })
     StartupPhaseSummary = @(
         $samples | ForEach-Object { $_.StartupPhaseTimings } |
         Group-Object Phase | ForEach-Object {
@@ -511,6 +527,21 @@ $markdown += @(
 )
 foreach ($item in $report.PreloadDispatcherOperationSummary) {
     $markdown += "| $($item.Variant) | $($item.PostedPhase) | $($item.StartedPhase) | $($item.Priority) | $($item.Count) | $($item.QueueWaitP95Ms)/$($item.QueueWaitMaxMs) ms | $($item.InactiveDeferredP95Ms)/$($item.InactiveDeferredMaxMs) ms | $($item.ExecutionP95Ms)/$($item.ExecutionMaxMs) ms |"
+}
+$markdown += @(
+    "",
+    "## Slow Dispatcher operations (posting call sites)",
+    "",
+    "The sample config marks the first-run OOBE as already completed, so modal onboarding does not contaminate SettingsWindow measurements. Posting stacks are bounded caller-side samples, not delegate identities.",
+    "",
+    "| Variant | Sample | Priority | Posted → started phase | Queue | Inactive | Execution | Posting call stack |",
+    "|---|---:|---|---|---:|---:|---:|---|"
+)
+foreach ($item in @($report.PreloadDispatcherSlowOperations | Where-Object { -not [string]::IsNullOrWhiteSpace($_.PostingStack) } | Sort-Object { [Math]::Max([double]$_.QueueWaitMs, [Math]::Max([double]$_.InactiveDeferredMs, [double]$_.ExecutionMs)) } -Descending | Select-Object -First 30)) {
+    $stack = ([string]$item.PostingStack -replace '\\r?\\n', ' <- ')
+    if ($stack.Length -gt 220) { $stack = $stack.Substring(0, 217) + "..." }
+    $phase = "$($item.PostedPhase) → $($item.StartedPhase)"
+    $markdown += "| $($item.Variant) | $($item.Iteration) | $($item.Priority) | $phase | $($item.QueueWaitMs) ms | $($item.InactiveDeferredMs) ms | $($item.ExecutionMs) ms | $stack |"
 }
 $markdown += @(
     "",
