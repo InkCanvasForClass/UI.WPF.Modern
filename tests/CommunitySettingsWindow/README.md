@@ -32,18 +32,22 @@ and page XAML are exercised.
 
 ## Measurements
 
-The test-only `CommunitySettingsPerfProbe` is compiled into the temporary community application. It observes the real WPF
-window and page lifecycle and records:
+The test-only `CommunitySettingsPerfProbe` is compiled into the temporary community application. The build script
+temporarily injects timing scopes into the production `SettingsWindow.xaml.cs` and restores the exact original file
+bytes in a `finally` block, including when a build or sample fails.
 
-- `settingsWindowLoaded`
-- `settingsWindowContentRendered`
-- `targetPageLoaded`
-- `targetPageSettled` (after the target page reaches Dispatcher ApplicationIdle)
+The benchmark records:
 
-Times are measured from probe module initialization inside the ICC process. Every measured sample uses a fresh process.
-The run order alternates between official NuGet and repository source to reduce file-cache and execution-order bias.
-The report includes median, mean, minimum, maximum, raw samples, and source-minus-official deltas. A negative delta means
-the repository source completed that metric sooner.
+- `settingsWindowInitializeComponent` — the synchronous `InitializeComponent()` call, covering SettingsWindow XAML construction and resource resolution.
+- `navigateToPage` — page cache lookup/instantiation, plugin-page setup, and the `Frame.Navigate` call.
+- `onRootFrameNavigated` — the navigation callback, including NavigationView selection traversal, smooth-scrolling setup, and SettingsCard input-handler binding. The event detail records the `_isNavigating` flag so early-return callbacks are distinguishable from the full post-navigation path.
+- `preloadAllPagesAsync` — end-to-end async duration, including its intentional initial one-second delay, page construction, and dispatcher yields.
+- Preload Dispatcher contention — a 16ms `DispatcherPriority.Input` heartbeat runs during preloading. Average, P95, and maximum heartbeat lateness estimate how long UI-thread work delays input-priority dispatch.
+- Existing window/page milestones: `settingsWindowLoaded`, `settingsWindowContentRendered`, `targetPageLoaded`, first `LayoutUpdated`, and first two `CompositionTarget.Rendering` callbacks.
+
+The preload measurement is deliberately awaited before a sample is terminated. Its total duration must not be interpreted as continuous UI-thread blocking: the heartbeat lag metrics distinguish async wall time from dispatcher responsiveness. The heartbeat is a lightweight diagnostic sampler and adds a small, consistent amount of work to both variants.
+
+Times are measured from probe module initialization inside the ICC process. Every measured sample uses a fresh process. The run order alternates between official NuGet and repository source to reduce file-cache and execution-order bias. The report includes median, mean, minimum, maximum, raw samples, and source-minus-official deltas. A negative delta means the repository source completed that metric sooner.
 
 The script resolves the latest **stable** `iNKORE.UI.WPF.Modern` version from NuGet.org at run time and records the exact
 version in the report. To pin a comparison, pass `-OfficialVersion 0.11.0` (or another exact version).
@@ -53,7 +57,7 @@ version in the report. To pin a comparison, pass `-OfficialVersion 0.11.0` (or a
 The production URI route is opt-in. Each benchmark process runs from a unique directory under
 `%TEMP%\UI.WPF.Modern\CommunitySettingsWindowBenchmark\`. The script enables URI navigation only in that disposable
 copy's `Settings.json`; it does not change installed ICC settings or tracked files in the community checkout.
-The test process is stopped after the target settings page has settled.
+The benchmark waits for the target page's second rendering callback and for `PreloadAllPagesAsync` to complete, then stops the test process. The temporary source instrumentation is restored byte-for-byte.
 
 Results are written under the UI.WPF.Modern repository's `artifacts/` folder:
 
