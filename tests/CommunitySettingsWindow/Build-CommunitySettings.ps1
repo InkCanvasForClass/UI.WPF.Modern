@@ -581,14 +581,14 @@ $markdown += @(
     "",
     "The sample config marks the first-run OOBE as already completed, so modal onboarding does not contaminate SettingsWindow measurements. Posting stacks are bounded caller-side samples, not delegate identities.",
     "",
-    "| Variant | Sample | Priority | Start event | Posted → started phase | Queue | Inactive | Execution | Posting call stack |",
-    "|---|---:|---|---|---|---:|---:|---:|---|"
+    "| Variant | Sample | Operation ID | Priority | Operation status | Posted → started phase | Queue | Inactive | Execution | Posting call stack |",
+    "|---|---:|---:|---|---|---|---:|---:|---:|---|"
 )
 foreach ($item in @($report.PreloadDispatcherSlowOperations | Where-Object { -not [string]::IsNullOrWhiteSpace($_.PostingStack) } | Sort-Object { [Math]::Max([double]$_.QueueWaitMs, [Math]::Max([double]$_.InactiveDeferredMs, [double]$_.ExecutionMs)) } -Descending | Select-Object -First 30)) {
     $stack = ([string]$item.PostingStack -replace '\r?\n', ' <- ')
     if ($stack.Length -gt 220) { $stack = $stack.Substring(0, 217) + "..." }
     $phase = "$($item.PostedPhase) → $($item.StartedPhase)"
-    $markdown += "| $($item.Variant) | $($item.Iteration) | $($item.Priority) | $($item.StartedEventObserved) | $phase | $($item.QueueWaitMs) ms | $($item.InactiveDeferredMs) ms | $($item.ExecutionMs) ms | $stack |"
+    $markdown += "| $($item.Variant) | $($item.Iteration) | $($item.OperationId) | $($item.Priority) | $($item.OperationStatus) | $phase | $($item.QueueWaitMs) ms | $($item.InactiveDeferredMs) ms | $($item.ExecutionMs) ms | $stack |"
 }
 $markdown += @(
     "",
