@@ -523,13 +523,13 @@ $markdown += @(
     "",
     "## Dispatcher operation queue and execution attribution",
     "",
-    "Queue wait measures only time spent at an eligible Dispatcher priority. Time spent at DispatcherPriority.Inactive is reported separately as Inactive Deferred; OperationPriorityChanged splits these intervals when an operation is promoted or demoted. Execution is OperationStarted to OperationCompleted. Posted and started phases are both retained so operations crossing the preload-wait boundary are visible.",
+    "Queue wait measures only time spent at an eligible Dispatcher priority. Time spent at DispatcherPriority.Inactive is reported separately as Inactive Deferred; OperationPriorityChanged splits these intervals when an operation is promoted or demoted. Execution is OperationStarted to OperationCompleted. Operations completed without an observed OperationStarted hook are counted separately and excluded from execution-time calculations. Posted and started phases are both retained so operations crossing the preload-wait boundary are visible.",
     "",
-    "| Variant | Posted phase | Started phase | Priority | Count | Active queue P95/max | Inactive deferred P95/max | Execution P95/max |",
-    "|---|---|---|---:|---:|---:|---:|---:|"
+    "| Variant | Posted phase | Started phase | Priority | Count | No start hook | Active queue P95/max | Inactive deferred P95/max | Execution P95/max |",
+    "|---|---|---|---:|---:|---:|---:|---:|---:|"
 )
 foreach ($item in $report.PreloadDispatcherOperationSummary) {
-    $markdown += "| $($item.Variant) | $($item.PostedPhase) | $($item.StartedPhase) | $($item.Priority) | $($item.Count) | $($item.QueueWaitP95Ms)/$($item.QueueWaitMaxMs) ms | $($item.InactiveDeferredP95Ms)/$($item.InactiveDeferredMaxMs) ms | $($item.ExecutionP95Ms)/$($item.ExecutionMaxMs) ms |"
+    $markdown += "| $($item.Variant) | $($item.PostedPhase) | $($item.StartedPhase) | $($item.Priority) | $($item.Count) | $($item.CompletedWithoutStartEventCount) | $($item.QueueWaitP95Ms)/$($item.QueueWaitMaxMs) ms | $($item.InactiveDeferredP95Ms)/$($item.InactiveDeferredMaxMs) ms | $($item.ExecutionP95Ms)/$($item.ExecutionMaxMs) ms |"
 }
 $markdown += @(
     "",
@@ -537,14 +537,14 @@ $markdown += @(
     "",
     "The sample config marks the first-run OOBE as already completed, so modal onboarding does not contaminate SettingsWindow measurements. Posting stacks are bounded caller-side samples, not delegate identities.",
     "",
-    "| Variant | Sample | Priority | Posted → started phase | Queue | Inactive | Execution | Posting call stack |",
-    "|---|---:|---|---|---:|---:|---:|---|"
+    "| Variant | Sample | Priority | Start event | Posted → started phase | Queue | Inactive | Execution | Posting call stack |",
+    "|---|---:|---|---|---|---:|---:|---:|---|"
 )
 foreach ($item in @($report.PreloadDispatcherSlowOperations | Where-Object { -not [string]::IsNullOrWhiteSpace($_.PostingStack) } | Sort-Object { [Math]::Max([double]$_.QueueWaitMs, [Math]::Max([double]$_.InactiveDeferredMs, [double]$_.ExecutionMs)) } -Descending | Select-Object -First 30)) {
     $stack = ([string]$item.PostingStack -replace '\r?\n', ' <- ')
     if ($stack.Length -gt 220) { $stack = $stack.Substring(0, 217) + "..." }
     $phase = "$($item.PostedPhase) → $($item.StartedPhase)"
-    $markdown += "| $($item.Variant) | $($item.Iteration) | $($item.Priority) | $phase | $($item.QueueWaitMs) ms | $($item.InactiveDeferredMs) ms | $($item.ExecutionMs) ms | $stack |"
+    $markdown += "| $($item.Variant) | $($item.Iteration) | $($item.Priority) | $($item.StartedEventObserved) | $phase | $($item.QueueWaitMs) ms | $($item.InactiveDeferredMs) ms | $($item.ExecutionMs) ms | $stack |"
 }
 $markdown += @(
     "",
