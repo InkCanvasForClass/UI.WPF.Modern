@@ -57,8 +57,8 @@ version in the report. To pin a comparison, pass `-OfficialVersion 0.11.0` (or a
 ## Isolation
 
 The production URI route is opt-in. Each benchmark process runs from a unique directory under
-`%TEMP%\UI.WPF.Modern\CommunitySettingsWindowBenchmark\`. The script enables URI navigation only in that disposable
-copy's `Settings.json`; it does not change installed ICC settings or tracked files in the community checkout.
+`%TEMP%\UI.WPF.Modern\CommunitySettingsWindowBenchmark\`. The script enables URI navigation and marks the first-run OOBE as already completed only in that disposable
+copy's `Settings.json`; this prevents a modal `OobeWindow.ShowDialog()` from contaminating Dispatcher measurements. It does not change installed ICC settings or tracked files in the community checkout.
 The benchmark waits for the target page's second rendering callback and for `PreloadAllPagesAsync` to complete, then stops the test process. The temporary source instrumentation is restored byte-for-byte.
 
 Results are written under the UI.WPF.Modern repository's `artifacts/` folder:
