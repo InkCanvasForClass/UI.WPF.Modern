@@ -153,3 +153,60 @@ jobs:
       - name: Build and run consumers
         shell: pwsh
         run: tests/Package/Test-Consumers.ps1 -Package (Get-Item nupkg/*.nupkg).FullName -Version $env:VERSION
+
+  # Compile the actual community/net6 application and SettingsWindow against this checkout's source projects.
+  # The Windows runner validates XAML compilation; displaying the window remains a local interactive test.
+  # Compare the actual community/net6 SettingsWindow against NuGet.org's latest stable package and this source checkout.
+  community-settings-window:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3.0.0
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            6.0.x
+            8.0.x
+
+      - name: Install .NET 6 Windows Desktop Runtime
+        shell: pwsh
+        run: |
+          $runtimes = dotnet --list-runtimes
+          if ($runtimes -notmatch "Microsoft\\.WindowsDesktop\\.App 6\\.0\\.") {
+            $installer = Join-Path $env:RUNNER_TEMP "dotnet-install.ps1"
+            Invoke-WebRequest "https://dot.net/v1/dotnet-install.ps1" -OutFile $installer
+            & $installer -Runtime windowsdesktop -Version 6.0.36 -InstallDir $env:DOTNET_ROOT -NoPath
+            if ($LASTEXITCODE -ne 0) { throw "Failed to install .NET 6 Windows Desktop Runtime." }
+          }
+          dotnet --list-runtimes
+
+      - name: Checkout community net6
+        shell: pwsh
+        run: git clone --depth 1 --branch net6 https://github.com/InkCanvasForClass/community.git community
+
+      - name: Build and benchmark official NuGet versus repository source
+        shell: pwsh
+        run: |
+          tests/CommunitySettingsWindow/Build-CommunitySettings.ps1 `
+            -CommunityRoot "$env:GITHUB_WORKSPACE\community" `
+            -Mode Compare `
+            -PageTag AppearancePage `
+            -Iterations 7 `
+            -OfficialVersion latest
+
+      - name: Upload performance results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: community-settings-window-performance
+          path: |
+            artifacts/community-settings-window-performance.json
+            artifacts/community-settings-window-performance.md
+            artifacts/official-*-events.jsonl
+            artifacts/source-*-events.jsonl
+          if-no-files-found: warn

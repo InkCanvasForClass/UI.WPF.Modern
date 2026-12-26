@@ -1,0 +1,425 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$CommunityRoot,
+    [string]$PageTag = "HomePage",
+    [string]$SettingKey = "",
+    [ValidateSet("Compare", "Official", "Source")]
+    [string]$Mode = "Compare",
+    [ValidateRange(1, 10)]
+    [int]$Iterations = 3,
+    [string]$OfficialVersion = "latest"
+)
+
+$ErrorActionPreference = "Stop"
+
+function Write-Step([string]$Message) {
+    Write-Output ""
+    Write-Output "==> $Message"
+}
+
+function Resolve-OfficialPackageVersion([string]$RequestedVersion) {
+    if ($RequestedVersion -ne "latest") { return $RequestedVersion }
+
+    $index = Invoke-RestMethod -Uri "https://api.nuget.org/v3-flatcontainer/inkore.ui.wpf.modern/index.json" -TimeoutSec 30
+    $stable = @($index.versions | Where-Object { $_ -notmatch "-" } | ForEach-Object {
+        try { [pscustomobject]@{ Text = $_; Parsed = [version]$_ } } catch { $null }
+    } | Where-Object { $_ } | Sort-Object Parsed -Descending)
+
+    if ($stable.Count -eq 0) { throw "NuGet returned no stable iNKORE.UI.WPF.Modern version." }
+    return $stable[0].Text
+}
+
+function Invoke-CommunityBuild([string]$Variant, [string]$Destination) {
+    Write-Step "Restore community/net6 with $Variant UI.WPF.Modern"
+    $properties = @(
+        "-p:UIWPFModernRoot=$uiRepositoryRoot",
+        "-p:UIWPFModernTestMode=$Variant",
+        "-p:UIWPFModernOfficialVersion=$resolvedOfficialVersion",
+        "-p:UIWPFModernPerfInstrumentation=true",
+        "-p:CustomAfterMicrosoftCommonTargets=$targetsPath",
+        "-p:RestorePackagesWithLockFile=true",
+        "-p:RestoreLockedMode=false"
+    )
+
+    $restoreArguments = @("restore", $projectPath) + $properties
+    & dotnet $restoreArguments
+    if ($LASTEXITCODE -ne 0) { throw "Restore for '$Variant' failed: $LASTEXITCODE" }
+
+    Write-Step "Build production community/net6 with $Variant UI.WPF.Modern"
+    $buildArguments = @($projectPath, "/m", "/p:Configuration=Debug", "/p:Platform=AnyCPU", "/p:Restore=false", "/verbosity:minimal") + $properties
+    & msbuild $buildArguments
+    if ($LASTEXITCODE -ne 0) { throw "Build for '$Variant' failed: $LASTEXITCODE" }
+
+    $exe = Join-Path $CommunityRoot "Ink Canvas\bin\Debug\AnyCPU\net6.0-windows10.0.19041.0\InkCanvasForClass.exe"
+    if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Expected AnyCPU executable was not generated: $exe" }
+
+    if (Test-Path -LiteralPath $Destination) { Remove-Item -LiteralPath $Destination -Recurse -Force }
+    New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+    Get-ChildItem -LiteralPath (Split-Path -Parent $exe) -Force | ForEach-Object {
+        Copy-Item -LiteralPath $_.FullName -Destination $Destination -Recurse -Force
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $Destination "InkCanvasForClass.exe"))) {
+        throw "The $Variant runtime copy is missing InkCanvasForClass.exe."
+    }
+    Write-Output "Copied $Variant runtime to $Destination"
+}
+
+function Install-SettingsWindowInstrumentation {
+    $script:settingsWindowSourcePath = Join-Path $CommunityRoot "Ink Canvas\Windows\SettingsViews\SettingsWindow.xaml.cs"
+    if (-not (Test-Path -LiteralPath $script:settingsWindowSourcePath -PathType Leaf)) { throw "Could not find production SettingsWindow source." }
+    $script:originalSettingsWindowSourceBytes = [System.IO.File]::ReadAllBytes($script:settingsWindowSourcePath)
+    $source = [System.IO.File]::ReadAllText($script:settingsWindowSourcePath).Replace(([string][char]13 + [char]10), [string][char]10)
+    $nl = [string][char]10
+    $replacements = @(
+        @{ Old = "            InitializeComponent();"; New = '            global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.Measure("settingsWindowInitializeComponent", InitializeComponent);' },
+        @{ Old = "        public void NavigateToPage(string pageTag, Ink_Canvas.Plugins.PluginInfo pluginInfo = null)" + $nl + "        {"; New = "        public void NavigateToPage(string pageTag, Ink_Canvas.Plugins.PluginInfo pluginInfo = null)" + $nl + "        {" + $nl + '            using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("navigateToPage", pageTag);' },
+        @{ Old = "        private void OnRootFrameNavigated(object sender, NavigationEventArgs e)" + $nl + "        {"; New = "        private void OnRootFrameNavigated(object sender, NavigationEventArgs e)" + $nl + "        {" + $nl + '            using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("onRootFrameNavigated", (e.Content?.GetType().Name ?? "unknown") + "|isNavigating=" + _isNavigating);' },
+        @{ Old = "        private async System.Threading.Tasks.Task PreloadAllPagesAsync()" + $nl + "        {"; New = "        private async System.Threading.Tasks.Task PreloadAllPagesAsync()" + $nl + "        {" + $nl + '            using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginPreloadScope();' }
+    )
+    foreach ($replacement in $replacements) {
+        if (-not $source.Contains($replacement.Old)) { throw "Instrumentation anchor not found: $($replacement.Old.Split([char]10)[0])" }
+        $source = $source.Replace($replacement.Old, $replacement.New)
+    }
+    [System.IO.File]::WriteAllText($script:settingsWindowSourcePath, $source, [System.Text.UTF8Encoding]::new($false))
+    Write-Output "Temporarily instrumented production SettingsWindow; original source will be restored in finally."
+}
+
+function Read-PerfEvents([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return @() }
+    $items = @()
+    foreach ($line in Get-Content -LiteralPath $Path -ErrorAction SilentlyContinue) {
+        if ([string]::IsNullOrWhiteSpace($line)) { continue }
+        try { $items += ($line | ConvertFrom-Json) } catch { }
+    }
+    return $items
+}
+
+function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
+    $runtimeRoot = Join-Path $runtimeBase ("{0}-{1}" -f $Variant, $Iteration)
+    New-Item -ItemType Directory -Path $runtimeRoot -Force | Out-Null
+    Get-ChildItem -LiteralPath $variantRuntimeRoots[$Variant] -Force | ForEach-Object {
+        Copy-Item -LiteralPath $_.FullName -Destination $runtimeRoot -Recurse -Force
+    }
+
+    # net6 stores user settings under Configs/Settings.json (not beside the executable).
+    $configDirectory = Join-Path $runtimeRoot "Configs"
+    New-Item -ItemType Directory -Path $configDirectory -Force | Out-Null
+    [System.IO.File]::WriteAllText(
+        (Join-Path $configDirectory "Settings.json"),
+        '{"advanced":{"isEnableUriScheme":true}}',
+        [System.Text.UTF8Encoding]::new($false))
+
+    $eventsPath = Join-Path $runtimeRoot "settings-performance.jsonl"
+    $exe = Join-Path $runtimeRoot "InkCanvasForClass.exe"
+    $uri = "icc://settings/$PageTag"
+    if (-not [string]::IsNullOrWhiteSpace($SettingKey)) {
+        $uri += "?key=$([Uri]::EscapeDataString($SettingKey))"
+    }
+
+    $oldOutput = $env:ICC_SETTINGS_PERF_OUTPUT
+    $oldPage = $env:ICC_SETTINGS_PERF_PAGE
+    $env:ICC_SETTINGS_PERF_OUTPUT = $eventsPath
+    $env:ICC_SETTINGS_PERF_PAGE = $PageTag
+    $process = $null
+
+    try {
+        $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+        $startInfo.FileName = $exe
+        $startInfo.WorkingDirectory = $runtimeRoot
+        $startInfo.UseShellExecute = $false
+        $startInfo.CreateNoWindow = $false
+        $startInfo.ArgumentList.Add("--skip-mutex-check")
+        $startInfo.ArgumentList.Add($uri)
+        $startInfo.Environment["ICC_SETTINGS_PERF_OUTPUT"] = $eventsPath
+        $startInfo.Environment["ICC_SETTINGS_PERF_PAGE"] = $PageTag
+        $process = [System.Diagnostics.Process]::Start($startInfo)
+        if ($null -eq $process) { throw "Failed to start the $Variant ICC process." }
+
+        $deadline = [DateTime]::UtcNow.AddSeconds(240)
+        $events = @()
+
+        while ([DateTime]::UtcNow -lt $deadline) {
+            Start-Sleep -Milliseconds 250
+            $events = @(Read-PerfEvents -Path $eventsPath)
+            if (($events.Event -contains "targetPageSecondRendering") -and ($events.Event -contains "settingsWindowContentRendered") -and ($events.Event -contains "preloadAllPagesAsyncCompleted")) { break }
+
+            $process.Refresh()
+            if ($process.HasExited) {
+                throw "$Variant ICC exited with code $($process.ExitCode) before '$PageTag' loaded. Runtime: $runtimeRoot"
+            }
+        }
+
+        if ($events.Event -notcontains "probeInitialized") {
+            $observed = ($events | ForEach-Object { $_.Event }) -join ", "
+            throw "The ICC startup probe did not initialize for $Variant. Events: [$observed]. Runtime: $runtimeRoot"
+        }
+        if ($events.Event -notcontains "targetPageSecondRendering" -or $events.Event -notcontains "preloadAllPagesAsyncCompleted") {
+            $observed = ($events | ForEach-Object { $_.Event }) -join ", "
+            throw "Timed out waiting for page render and preload completion for '$PageTag' in $Variant ICC. Events: [$observed]. Runtime: $runtimeRoot"
+        }
+
+        $times = @{}
+        foreach ($event in $events) { $times[$event.Event] = [double]$event.ElapsedMilliseconds }
+        foreach ($name in @("settingsWindowLoaded", "settingsWindowContentRendered", "targetPageLoaded", "targetPageFirstLayoutUpdated", "targetPageFirstRendering", "targetPageSecondRendering")) {
+            if (-not $times.ContainsKey($name)) { throw "Probe did not record '$name' for $Variant." }
+        }
+
+        $initializeMeasurement = $events | Where-Object Event -eq "settingsWindowInitializeComponentCompleted" | Select-Object -First 1
+        $navigateMeasurement = $events | Where-Object Event -eq "navigateToPageCompleted" | Select-Object -First 1
+        $rootFrameMeasurements = @($events | Where-Object Event -eq "onRootFrameNavigatedCompleted")
+        $rootFrameFull = $rootFrameMeasurements | Where-Object { $_.Detail -match "isNavigating=False" } | Select-Object -First 1
+        if ($null -eq $rootFrameFull -and $rootFrameMeasurements.Count -gt 0) { $rootFrameFull = $rootFrameMeasurements | Select-Object -First 1 }
+        $preloadMeasurement = $events | Where-Object Event -eq "preloadAllPagesAsyncCompleted" | Select-Object -First 1
+        foreach ($required in @(
+            @{ Name = "settingsWindowInitializeComponentCompleted"; Value = $initializeMeasurement },
+            @{ Name = "navigateToPageCompleted"; Value = $navigateMeasurement },
+            @{ Name = "onRootFrameNavigatedCompleted"; Value = $rootFrameFull },
+            @{ Name = "preloadAllPagesAsyncCompleted"; Value = $preloadMeasurement }
+        )) { if ($null -eq $required.Value) { throw "Probe did not record '$($required.Name)' for $Variant." } }
+
+        $rawPath = Join-Path $artifactsRoot ("{0}-{1}-events.jsonl" -f $Variant, $Iteration)
+        Copy-Item -LiteralPath $eventsPath -Destination $rawPath -Force
+
+        return [pscustomobject]@{
+            Variant = $Variant
+            Iteration = $Iteration
+            PageTag = $PageTag
+            SettingsWindowLoadedMs = $times["settingsWindowLoaded"]
+            SettingsWindowContentRenderedMs = $times["settingsWindowContentRendered"]
+            TargetPageLoadedMs = $times["targetPageLoaded"]
+            TargetPageFirstLayoutUpdatedMs = $times["targetPageFirstLayoutUpdated"]
+            TargetPageFirstRenderingMs = $times["targetPageFirstRendering"]
+            PageLoadedToFirstLayoutMs = [Math]::Round($times["targetPageFirstLayoutUpdated"] - $times["targetPageLoaded"], 3)
+            PageLoadedToFirstRenderingMs = [Math]::Round($times["targetPageFirstRendering"] - $times["targetPageLoaded"], 3)
+            InitializeComponentMs = [double]$initializeMeasurement.DurationMilliseconds
+            NavigateToPageMs = [double]$navigateMeasurement.DurationMilliseconds
+            OnRootFrameNavigatedMs = [double]$rootFrameFull.DurationMilliseconds
+            OnRootFrameNavigatedDetail = [string]$rootFrameFull.Detail
+            OnRootFrameNavigatedCallCount = $rootFrameMeasurements.Count
+            PreloadAllPagesAsyncMs = [double]$preloadMeasurement.DurationMilliseconds
+            PreloadDispatcherHeartbeatCount = [int]$preloadMeasurement.DispatcherHeartbeatCount
+            PreloadDispatcherLagAverageMs = [double]$preloadMeasurement.DispatcherLagAverageMs
+            PreloadDispatcherLagP95Ms = [double]$preloadMeasurement.DispatcherLagP95Ms
+            PreloadDispatcherLagMaxMs = [double]$preloadMeasurement.DispatcherLagMaxMs
+            RuntimeDirectory = $runtimeRoot
+            RawEvents = $rawPath
+        }
+    }
+    finally {
+        if ($null -ne $process) {
+            $process.Refresh()
+            if (-not $process.HasExited) {
+                Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+                $process.WaitForExit(5000) | Out-Null
+            }
+        }
+        $env:ICC_SETTINGS_PERF_OUTPUT = $oldOutput
+        $env:ICC_SETTINGS_PERF_PAGE = $oldPage
+    }
+}
+
+function Get-Median([double[]]$Values) {
+    $sorted = @($Values | Sort-Object)
+    if ($sorted.Count -eq 0) { return 0.0 }
+    $mid = [int][Math]::Floor($sorted.Count / 2)
+    if (($sorted.Count % 2) -eq 1) { return [Math]::Round($sorted[$mid], 3) }
+    return [Math]::Round(($sorted[$mid - 1] + $sorted[$mid]) / 2, 3)
+}
+
+function Get-Stats([object[]]$Samples, [string]$Property) {
+    $values = @($Samples | ForEach-Object { [double]$_.$Property })
+    $measure = $values | Measure-Object -Average -Minimum -Maximum
+    return [pscustomobject]@{
+        MedianMs = Get-Median -Values $values
+        MeanMs = if ($values.Count) { [Math]::Round($measure.Average, 3) } else { 0.0 }
+        MinMs = if ($values.Count) { [Math]::Round($measure.Minimum, 3) } else { 0.0 }
+        MaxMs = if ($values.Count) { [Math]::Round($measure.Maximum, 3) } else { 0.0 }
+    }
+}
+
+$CommunityRoot = (Resolve-Path -LiteralPath $CommunityRoot).Path
+$uiRepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$projectPath = Join-Path $CommunityRoot "Ink Canvas\InkCanvasForClass.csproj"
+$targetsPath = Join-Path $PSScriptRoot "UseLocalUIWPFModern.targets"
+if (-not (Test-Path -LiteralPath $projectPath -PathType Leaf)) { throw "Invalid community root: $CommunityRoot" }
+if (-not (Test-Path -LiteralPath $targetsPath -PathType Leaf)) { throw "Missing MSBuild override: $targetsPath" }
+
+# Restore may rewrite package lock files for each dependency variant. Keep exact byte copies and
+# restore the caller's files even when restore, build, or a benchmark sample fails.
+$originalLockFiles = @{}
+$settingsWindowSourcePath = Join-Path $CommunityRoot "Ink Canvas\Windows\SettingsViews\SettingsWindow.xaml.cs"
+$originalSettingsWindowSourceBytes = $null
+Get-ChildItem -LiteralPath $CommunityRoot -Filter "packages.lock.json" -File -Recurse |
+    ForEach-Object { $originalLockFiles[$_.FullName] = [System.IO.File]::ReadAllBytes($_.FullName) }
+
+try {
+Install-SettingsWindowInstrumentation
+$originalSettingsWindowSourceBytes = $script:originalSettingsWindowSourceBytes
+$branch = (& git -C $CommunityRoot branch --show-current 2>$null).Trim()
+if ($branch -and $branch -ne "net6") {
+    Write-Warning "Selected checkout is on '$branch', not 'net6'; building its current working tree."
+}
+
+$resolvedOfficialVersion = Resolve-OfficialPackageVersion -RequestedVersion $OfficialVersion
+$artifactsRoot = Join-Path $uiRepositoryRoot "artifacts"
+New-Item -ItemType Directory -Path $artifactsRoot -Force | Out-Null
+$runtimeBase = Join-Path $env:TEMP ("UI.WPF.Modern\CommunitySettingsWindowBenchmark\" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $runtimeBase -Force | Out-Null
+$variantRuntimeRoots = @{
+    official = Join-Path $runtimeBase "built-official"
+    source = Join-Path $runtimeBase "built-source"
+}
+
+Write-Step "Benchmark configuration"
+Write-Output "Community branch: $branch"
+Write-Output "Official NuGet: iNKORE.UI.WPF.Modern $resolvedOfficialVersion"
+Write-Output "Repository source: $uiRepositoryRoot"
+Write-Output "Page: $PageTag; runs per variant: $Iterations; mode: $Mode"
+
+$variants = switch ($Mode) {
+    "Official" { @("official") }
+    "Source" { @("source") }
+    default { @("official", "source") }
+}
+foreach ($variant in $variants) {
+    Invoke-CommunityBuild -Variant $variant -Destination $variantRuntimeRoots[$variant]
+}
+
+if ($Mode -ne "Compare") {
+    $sample = Invoke-SettingsWindowSample -Variant $variants[0] -Iteration 1
+    $singlePath = Join-Path $artifactsRoot "community-settings-window-single-sample.json"
+    $sample | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $singlePath -Encoding UTF8
+    Write-Output "Result: $singlePath"
+    return
+}
+
+$samples = @()
+for ($i = 1; $i -le $Iterations; $i++) {
+    $order = if (($i % 2) -eq 1) { @("official", "source") } else { @("source", "official") }
+    foreach ($variant in $order) {
+        Write-Step "Measure $variant run $i/$Iterations"
+        $samples += Invoke-SettingsWindowSample -Variant $variant -Iteration $i
+    }
+}
+
+$metricNames = @(
+    "SettingsWindowLoadedMs",
+    "SettingsWindowContentRenderedMs",
+    "TargetPageLoadedMs",
+    "TargetPageFirstLayoutUpdatedMs",
+    "TargetPageFirstRenderingMs",
+    "PageLoadedToFirstLayoutMs",
+    "PageLoadedToFirstRenderingMs",
+    "InitializeComponentMs",
+    "NavigateToPageMs",
+    "OnRootFrameNavigatedMs",
+    "PreloadAllPagesAsyncMs",
+    "PreloadDispatcherLagAverageMs",
+    "PreloadDispatcherLagP95Ms",
+    "PreloadDispatcherLagMaxMs"
+)
+$summary = @()
+foreach ($variant in @("official", "source")) {
+    $variantSamples = @($samples | Where-Object { $_.Variant -eq $variant })
+    $metricStats = [ordered]@{}
+    foreach ($metric in $metricNames) {
+        $metricStats[$metric] = Get-Stats -Samples $variantSamples -Property $metric
+    }
+    $package = if ($variant -eq "official") { "iNKORE.UI.WPF.Modern $resolvedOfficialVersion" } else { "UI.WPF.Modern repository source" }
+    $summary += [pscustomobject]@{
+        Variant = $variant
+        Package = $package
+        SampleCount = $variantSamples.Count
+        Metrics = $metricStats
+    }
+}
+
+$officialSummary = $summary | Where-Object Variant -eq "official"
+$sourceSummary = $summary | Where-Object Variant -eq "source"
+$comparison = @()
+foreach ($metric in $metricNames) {
+    $official = [double]$officialSummary.Metrics[$metric].MedianMs
+    $source = [double]$sourceSummary.Metrics[$metric].MedianMs
+    $delta = [Math]::Round($source - $official, 3)
+    $percent = if ($official -gt 0) { [Math]::Round(($delta / $official) * 100, 2) } else { 0.0 }
+    $comparison += [pscustomobject]@{
+        Metric = $metric
+        OfficialMedianMs = $official
+        SourceMedianMs = $source
+        SourceMinusOfficialMs = $delta
+        SourceVsOfficialPercent = $percent
+    }
+}
+
+$report = [pscustomobject]@{
+    GeneratedAtUtc = [DateTime]::UtcNow.ToString("o")
+    CommunityRoot = $CommunityRoot
+    CommunityBranch = $branch
+    CommunityRevision = (& git -C $CommunityRoot rev-parse HEAD 2>$null).Trim()
+    UiWpfModernRevision = (& git -C $uiRepositoryRoot rev-parse HEAD 2>$null).Trim()
+    OfficialPackageId = "iNKORE.UI.WPF.Modern"
+    OfficialPackageVersion = $resolvedOfficialVersion
+    TargetPage = $PageTag
+    IterationsPerVariant = $Iterations
+    TimingOrigin = "Probe module initialization; temporary source scopes measure SettingsWindow methods; preload Dispatcher heartbeat samples at Input priority every 16ms"
+    Samples = $samples
+    Summary = $summary
+    Comparison = $comparison
+}
+$reportPath = Join-Path $artifactsRoot "community-settings-window-performance.json"
+$report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $reportPath -Encoding UTF8
+
+$markdownPath = Join-Path $artifactsRoot "community-settings-window-performance.md"
+$markdown = @(
+    "# Community SettingsWindow performance comparison",
+    "",
+    "- Official package: iNKORE.UI.WPF.Modern $resolvedOfficialVersion",
+    "- Community revision: $($report.CommunityRevision)",
+    "- UI.WPF.Modern revision: $($report.UiWpfModernRevision)",
+    "- Page: $PageTag",
+    "- Samples per variant: $Iterations",
+    "- Each sample launches a fresh ICC process; run order alternates.",
+    "- InitializeComponentMs measures the production SettingsWindow XAML/resource initialization call.",
+    "- NavigateToPageMs includes page construction/cache lookup and Frame.Navigate.",
+    "- OnRootFrameNavigatedMs measures the navigation callback including selection traversal, scrolling setup and input-handler binding; detail records _isNavigating.",
+    "- PreloadAllPagesAsyncMs includes its initial 1-second delay and all page construction/yields.",
+    "- Preload Dispatcher lag is sampled with a 16ms Dispatcher Input-priority heartbeat; P95/max expose UI-thread queue contention.",
+    "- PageLoadedToFirstLayoutMs and PageLoadedToFirstRenderingMs include the page instance Loaded handler (settings population).",
+    "- Window ContentRendered is a separate window-level milestone and may occur before or after target-page navigation.",
+    "",
+    "| Metric | Official NuGet median | Repository source median | Source delta | Source vs official |",
+    "|---|---:|---:|---:|---:|"
+)
+foreach ($item in $comparison) {
+    $markdown += "| $($item.Metric) | $($item.OfficialMedianMs) ms | $($item.SourceMedianMs) ms | $($item.SourceMinusOfficialMs) ms | $($item.SourceVsOfficialPercent)% |"
+}
+$markdown | Set-Content -LiteralPath $markdownPath -Encoding UTF8
+
+Write-Step "Performance summary (median / mean / min / max; milliseconds)"
+foreach ($item in $summary) {
+    Write-Output "[$($item.Variant)] $($item.Package)"
+    foreach ($metric in $metricNames) {
+        $stats = $item.Metrics[$metric]
+        Write-Output ("  {0}: {1} / {2} / {3} / {4}" -f $metric, $stats.MedianMs, $stats.MeanMs, $stats.MinMs, $stats.MaxMs)
+    }
+}
+Write-Step "Source minus official (negative means repository source is faster)"
+$comparison | Format-Table -AutoSize | Out-String | Write-Output
+Write-Output "JSON report: $reportPath"
+Write-Output "Markdown report: $markdownPath"
+}
+finally {
+    Get-ChildItem -LiteralPath $CommunityRoot -Filter "packages.lock.json" -File -Recurse |
+        ForEach-Object {
+            if (-not $originalLockFiles.ContainsKey($_.FullName)) {
+                Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+    if ($null -ne $originalSettingsWindowSourceBytes -and (Test-Path -LiteralPath $settingsWindowSourcePath)) { [System.IO.File]::WriteAllBytes($settingsWindowSourcePath, $originalSettingsWindowSourceBytes) }
+
+    foreach ($lockPath in $originalLockFiles.Keys) {
+        [System.IO.File]::WriteAllBytes($lockPath, $originalLockFiles[$lockPath])
+    }
+}

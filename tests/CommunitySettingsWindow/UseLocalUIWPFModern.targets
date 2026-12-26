@@ -1,0 +1,20 @@
+<Project>
+  <!-- Switch both production project graphs together so the benchmark has one consistent UI dependency. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'InkCanvasForClass' or '$(MSBuildProjectName)' == 'InkCanvas.Controls'">
+    <PackageReference Remove="InkCanvasForClass.UI.WPF.Modern" />
+  </ItemGroup>
+
+  <ItemGroup Condition="('$(MSBuildProjectName)' == 'InkCanvasForClass' or '$(MSBuildProjectName)' == 'InkCanvas.Controls') and '$(UIWPFModernTestMode)' == 'source'">
+    <ProjectReference Include="$(UIWPFModernRoot)\source\iNKORE.UI.WPF.Modern.Controls\iNKORE.UI.WPF.Modern.Controls.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="('$(MSBuildProjectName)' == 'InkCanvasForClass' or '$(MSBuildProjectName)' == 'InkCanvas.Controls') and '$(UIWPFModernTestMode)' == 'official'">
+    <PackageReference Include="iNKORE.UI.WPF.Modern" Version="$(UIWPFModernOfficialVersion)" />
+  </ItemGroup>
+
+  <!-- WPF compiles generated *_wpftmp projects; include the probe there as well as in the app project. -->
+  <ItemGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('InkCanvasForClass')) and '$(UIWPFModernPerfInstrumentation)' == 'true'">
+    <Compile Include="$(UIWPFModernRoot)\tests\CommunitySettingsWindow\CommunitySettingsPerfProbe.cs"
+             Link="CommunitySettingsWindow\CommunitySettingsPerfProbe.cs" />
+  </ItemGroup>
+</Project>

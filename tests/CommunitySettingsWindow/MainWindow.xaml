@@ -1,0 +1,123 @@
+<Window x:Class="CommunitySettingsWindowTest.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.inkore.net/lib/ui/wpf/modern"
+        Title="Community Settings Window Test"
+        Width="820"
+        Height="680"
+        MinWidth="680"
+        MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        ui:ThemeManager.IsThemeAware="True"
+        ui:WindowHelper.UseModernWindowStyle="True"
+        ui:WindowHelper.SystemBackdropType="None">
+    <Grid Margin="28">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="0,0,0,22">
+            <TextBlock Text="InkCanvasForClass · Settings integration"
+                       FontSize="26"
+                       FontWeight="SemiBold" />
+            <TextBlock Margin="0,8,0,0"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                       TextWrapping="Wrap"
+                       Text="Build and launch the production SettingsWindow from community/net6 against the UI.WPF.Modern source in this checkout. The settings XAML is not copied or mocked here." />
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                <ui:SettingsCard Header="Community repository"
+                                 Description="Select the local InkCanvasForClass/community checkout. The build script uses its net6 branch and leaves your working tree unchanged.">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="CommunityRootTextBox"
+                                 MinWidth="360"
+                                 VerticalContentAlignment="Center"
+                                 ToolTip="Path to the community repository root" />
+                        <Button Grid.Column="1"
+                                Margin="8,0,0,0"
+                                Padding="14,6"
+                                Content="Browse…"
+                                Click="BrowseCommunityRoot_Click" />
+                    </Grid>
+                </ui:SettingsCard>
+
+                <ui:SettingsCard Header="Settings page"
+                                 Description="Choose a real page tag registered by community/net6 SettingsWindow.">
+                    <ComboBox x:Name="PageTagComboBox"
+                              MinWidth="260"
+                              SelectedIndex="0">
+                        <ComboBoxItem Content="Home" Tag="HomePage" />
+                        <ComboBoxItem Content="Appearance" Tag="AppearancePage" />
+                        <ComboBoxItem Content="Startup" Tag="StartupPage" />
+                        <ComboBoxItem Content="Window" Tag="WindowPage" />
+                        <ComboBoxItem Content="Canvas" Tag="CanvasPage" />
+                        <ComboBoxItem Content="Ink recognition" Tag="InkRecognitionPage" />
+                        <ComboBoxItem Content="Toolbar" Tag="ToolbarPage" />
+                        <ComboBoxItem Content="Board appearance" Tag="BoardAppearancePage" />
+                        <ComboBoxItem Content="PowerPoint" Tag="PowerPointPage" />
+                        <ComboBoxItem Content="Advanced" Tag="AdvancedPage" />
+                        <ComboBoxItem Content="Performance" Tag="PerformancePage" />
+                        <ComboBoxItem Content="Plugins" Tag="PluginPage" />
+                        <ComboBoxItem Content="About" Tag="AboutPage" />
+                    </ComboBox>
+                </ui:SettingsCard>
+
+                <ui:SettingsCard Header="Optional setting highlight"
+                                 Description="Optional Settings.json key passed as the key query parameter to the production URI handler.">
+                    <TextBox x:Name="SettingKeyTextBox"
+                             MinWidth="260"
+                             VerticalContentAlignment="Center"
+                             ToolTip="For example: inkFadeSpeedMultiplier" />
+                </ui:SettingsCard>
+
+                <ui:SettingsCard Header="Performance comparison"
+                                 Description="Run the same production SettingsWindow with the latest official NuGet and this checkout's source build. Each sample starts a fresh ICC process.">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Measured runs" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <TextBox x:Name="IterationsTextBox"
+                                 Width="56"
+                                 Text="3"
+                                 VerticalContentAlignment="Center"
+                                 ToolTip="Number of fresh-process runs per version (1–10)" />
+                        <TextBlock Text="per version" VerticalAlignment="Center" Margin="8,0,0,0" />
+                    </StackPanel>
+                </ui:SettingsCard>
+
+                <ui:SettingsCard Header="Control library preview"
+                                 Description="This picker is built from the current UI.WPF.Modern source checkout. The separate ICC window below is built against the same source.">
+                    <ui:ColorPicker x:Name="PreviewColorPicker"
+                                    SelectedColor="#FF2673D9"
+                                    IsAlphaEnabled="True" />
+                </ui:SettingsCard>
+
+                <Button x:Name="BuildAndOpenButton"
+                        Margin="0,18,0,0"
+                        Padding="18,10"
+                        HorizontalAlignment="Left"
+                        FontWeight="SemiBold"
+                        Content="Compare official NuGet vs repository source"
+                        Click="BuildAndOpen_Click" />
+
+                <TextBlock x:Name="StatusTextBlock"
+                           Margin="0,14,0,0"
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           Text="Ready. The launcher builds both variants and records SettingsWindow and selected-page load timings from fresh ICC processes." />
+
+                <TextBlock Margin="0,12,0,0"
+                           TextWrapping="Wrap"
+                           Opacity="0.72"
+                           Text="The temporary runtime enables the existing icc://settings navigation in its own Settings.json. Your installed ICC configuration and the community checkout are not modified." />
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>

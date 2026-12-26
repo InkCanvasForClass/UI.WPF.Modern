@@ -1,0 +1,68 @@
+# Community SettingsWindow integration and performance test
+
+This project exercises the **production** `Ink_Canvas.Windows.SettingsViews.SettingsWindow` from
+[`InkCanvasForClass/community`, branch `net6`](https://github.com/InkCanvasForClass/community/tree/net6).
+It does not copy or recreate the settings XAML.
+
+The benchmark builds the same community application twice:
+
+1. **Official NuGet** — NuGet.org's latest stable `iNKORE.UI.WPF.Modern` package.
+2. **Repository source** — the `iNKORE.UI.WPF.Modern.Controls` project from this checkout.
+
+Both variants use the same `community/net6` source tree, Debug / AnyCPU configuration, target page, and startup URI.
+The test-specific MSBuild targets replace only the community app's `InkCanvasForClass.UI.WPF.Modern` fork package reference
+with either the official package or the source project. The community csproj and package lock files are not edited.
+
+## Run it locally
+
+1. Check out `InkCanvasForClass/community` on its `net6` branch, or choose its root folder in the launcher.
+2. Open and run `tests/CommunitySettingsWindow/CommunitySettingsWindowTest.csproj`.
+3. Choose a real settings page (for example, Appearance), set the number of measured runs, and click
+   **Compare official NuGet vs repository source**.
+
+The launcher can also be started with:
+
+```powershell
+dotnet run --project tests/CommunitySettingsWindow/CommunitySettingsWindowTest.csproj
+```
+
+The PowerShell script builds each variant and starts fresh copies of the resulting ICC application. It uses the existing
+production `icc://settings/<PageTag>` navigation route, so the actual SettingsWindow, resource dictionaries, settings model,
+and page XAML are exercised.
+
+## Measurements
+
+The test-only `CommunitySettingsPerfProbe` is compiled into the temporary community application. The build script
+temporarily injects timing scopes into the production `SettingsWindow.xaml.cs` and restores the exact original file
+bytes in a `finally` block, including when a build or sample fails.
+
+The benchmark records:
+
+- `settingsWindowInitializeComponent` — the synchronous `InitializeComponent()` call, covering SettingsWindow XAML construction and resource resolution.
+- `navigateToPage` — page cache lookup/instantiation, plugin-page setup, and the `Frame.Navigate` call.
+- `onRootFrameNavigated` — the navigation callback, including NavigationView selection traversal, smooth-scrolling setup, and SettingsCard input-handler binding. The event detail records the `_isNavigating` flag so early-return callbacks are distinguishable from the full post-navigation path.
+- `preloadAllPagesAsync` — end-to-end async duration, including its intentional initial one-second delay, page construction, and dispatcher yields.
+- Preload Dispatcher contention — a 16ms `DispatcherPriority.Input` heartbeat runs during preloading. Average, P95, and maximum heartbeat lateness estimate how long UI-thread work delays input-priority dispatch.
+- Existing window/page milestones: `settingsWindowLoaded`, `settingsWindowContentRendered`, `targetPageLoaded`, first `LayoutUpdated`, and first two `CompositionTarget.Rendering` callbacks.
+
+The preload measurement is deliberately awaited before a sample is terminated. Its total duration must not be interpreted as continuous UI-thread blocking: the heartbeat lag metrics distinguish async wall time from dispatcher responsiveness. The heartbeat is a lightweight diagnostic sampler and adds a small, consistent amount of work to both variants.
+
+Times are measured from probe module initialization inside the ICC process. Every measured sample uses a fresh process. The run order alternates between official NuGet and repository source to reduce file-cache and execution-order bias. The report includes median, mean, minimum, maximum, raw samples, and source-minus-official deltas. A negative delta means the repository source completed that metric sooner.
+
+The script resolves the latest **stable** `iNKORE.UI.WPF.Modern` version from NuGet.org at run time and records the exact
+version in the report. To pin a comparison, pass `-OfficialVersion 0.11.0` (or another exact version).
+
+## Isolation
+
+The production URI route is opt-in. Each benchmark process runs from a unique directory under
+`%TEMP%\UI.WPF.Modern\CommunitySettingsWindowBenchmark\`. The script enables URI navigation only in that disposable
+copy's `Settings.json`; it does not change installed ICC settings or tracked files in the community checkout.
+The benchmark waits for the target page's second rendering callback and for `PreloadAllPagesAsync` to complete, then stops the test process. The temporary source instrumentation is restored byte-for-byte.
+
+Results are written under the UI.WPF.Modern repository's `artifacts/` folder:
+
+- `community-settings-window-performance.json` — complete machine-readable report.
+- `community-settings-window-performance.md` — comparison summary.
+- `official-*-events.jsonl` and `source-*-events.jsonl` — per-run lifecycle samples.
+
+The Windows Actions workflow runs the same comparison with three samples per variant and uploads the reports as an artifact.
