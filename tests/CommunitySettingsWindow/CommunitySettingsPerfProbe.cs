@@ -108,15 +108,18 @@ internal static class CommunitySettingsPerfProbe
 
     internal static IDisposable BeginScope(string name, string detail = null)
     {
-        Action restorePhase = null;
         var activePreload = _activePreloadScope;
         if (activePreload != null && name != null &&
             name.StartsWith("startup", StringComparison.Ordinal))
         {
-            restorePhase = activePreload.EnterPhase("startup:" + name);
+            // Keep the startup attribution label after the synchronous callback returns:
+            // WPF may enqueue follow-up Frame / Binding / rendering operations only after
+            // the callback has unwound. The next startup scope or initial-wait completion
+            // replaces this label.
+            activePreload.SetPhase("startup:" + name);
         }
 
-        return new MeasurementScope(name, detail, restorePhase);
+        return new MeasurementScope(name, detail);
     }
 
     internal static IDisposable BeginPreloadScope()
@@ -231,18 +234,6 @@ internal static class CommunitySettingsPerfProbe
         internal void SetPhase(string phase)
         {
             lock (_operationLock) _currentPhase = phase ?? "unknown";
-        }
-
-        internal Action EnterPhase(string phase)
-        {
-            string previous;
-            lock (_operationLock)
-            {
-                previous = _currentPhase;
-                _currentPhase = phase ?? "unknown";
-            }
-
-            return () => SetPhase(previous);
         }
 
         internal void MarkWaitCompleted()
