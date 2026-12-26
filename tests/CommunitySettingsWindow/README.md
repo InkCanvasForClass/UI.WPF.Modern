@@ -66,3 +66,18 @@ Results are written under the UI.WPF.Modern repository's `artifacts/` folder:
 - `official-*-events.jsonl` and `source-*-events.jsonl` — per-run lifecycle samples.
 
 The Windows Actions workflow runs the same comparison with three samples per variant and uploads the reports as an artifact.
+
+
+## Per-page preload attribution
+
+Each synchronous page construction inside `PreloadAllPagesAsync` is recorded as
+`preloadPageCreateCompleted`, keyed by navigation tag and CLR type. The JSON report includes
+`PreloadPageSummary` (median/mean/max across runs) and per-sample values. Dispatcher heartbeat
+delays of at least 24ms are emitted as `preloadDispatcherLag` events and attributed to the most
+recently constructed page. This is a correlation signal: constructor duration is exact synchronous
+wall time; heartbeat delay is observed on the next dispatcher tick and may include scheduling noise.
+
+Navigation is split into cache-miss page construction (`navigatePageCreate`) and
+`Frame.Navigate` (`navigateFrame`) scopes. `InitializeComponent` also records resource
+dictionary/key/implicit-style counts before and after SettingsWindow XAML loading. These counts
+are an inventory of the resulting resource graph, not per-resource timing.
