@@ -116,6 +116,10 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
             }
         }
 
+        if ($events.Event -notcontains "probeInitialized") {
+            $observed = ($events | ForEach-Object { $_.Event }) -join ", "
+            throw "The ICC startup probe did not initialize for $Variant. Events: [$observed]. Runtime: $runtimeRoot"
+        }
         if ($events.Event -notcontains "targetPageSettled") {
             $observed = ($events | ForEach-Object { $_.Event }) -join ", "
             throw "Timed out waiting for '$PageTag' in $Variant ICC. Events: [$observed]. Runtime: $runtimeRoot"
