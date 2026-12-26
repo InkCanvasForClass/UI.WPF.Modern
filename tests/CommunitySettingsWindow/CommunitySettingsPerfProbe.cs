@@ -64,7 +64,7 @@ internal static class CommunitySettingsPerfProbe
         window.ContentRendered += OnSettingsWindowContentRendered;
     }
 
-    private static void OnSettingsWindowContentRendered(object? sender, EventArgs e)
+    private static void OnSettingsWindowContentRendered(object sender, EventArgs e)
     {
         if (Interlocked.Exchange(ref _windowRendered, 1) == 0)
         {
