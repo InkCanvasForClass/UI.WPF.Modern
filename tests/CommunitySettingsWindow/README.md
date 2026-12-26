@@ -1,39 +1,64 @@
-# Community SettingsWindow integration test
+# Community SettingsWindow integration and performance test
 
-This is a runnable WPF test host for the real settings window in
-[InkCanvasForClass/community, branch net6](https://github.com/InkCanvasForClass/community/tree/net6).
+This project exercises the **production** `Ink_Canvas.Windows.SettingsViews.SettingsWindow` from
+[`InkCanvasForClass/community`, branch `net6`](https://github.com/InkCanvasForClass/community/tree/net6).
+It does not copy or recreate the settings XAML.
 
-It does not copy or recreate SettingsWindow.xaml. The launcher builds the community application while replacing its published
-InkCanvasForClass.UI.WPF.Modern package reference with a project reference to this checkout's
-source/iNKORE.UI.WPF.Modern.Controls. It then starts the built application with the community app's existing
-icc://settings/<PageTag> URI. The production MainWindow creates and navigates the production
-Ink_Canvas.Windows.SettingsViews.SettingsWindow.
+The benchmark builds the same community application twice:
 
-## Run it
+1. **Official NuGet** — NuGet.org's latest stable `iNKORE.UI.WPF.Modern` package.
+2. **Repository source** — the `iNKORE.UI.WPF.Modern.Controls` project from this checkout.
 
-1. Check out the community repository on its net6 branch next to this repository, or select its root folder in the test window.
-2. Open and run tests/CommunitySettingsWindow/CommunitySettingsWindowTest.csproj.
-3. Choose a settings page and press **Build community/net6 and open the real SettingsWindow**.
+Both variants use the same `community/net6` source tree, Debug / AnyCPU configuration, target page, and startup URI.
+The test-specific MSBuild targets replace only the community app's `InkCanvasForClass.UI.WPF.Modern` fork package reference
+with either the official package or the source project. The community csproj and package lock files are not edited.
 
-The host can also be started with:
+## Run it locally
 
-~~~powershell
+1. Check out `InkCanvasForClass/community` on its `net6` branch, or choose its root folder in the launcher.
+2. Open and run `tests/CommunitySettingsWindow/CommunitySettingsWindowTest.csproj`.
+3. Choose a real settings page (for example, Appearance), set the number of measured runs, and click
+   **Compare official NuGet vs repository source**.
+
+The launcher can also be started with:
+
+```powershell
 dotnet run --project tests/CommunitySettingsWindow/CommunitySettingsWindowTest.csproj
-~~~
+```
 
-The build script uses the .NET SDK and compiles Ink Canvas/InkCanvasForClass.csproj against the current UI.WPF.Modern source.
-The local MSBuild override is supplied only for this invocation; it does not edit the community project file or its package lock file.
+The PowerShell script builds each variant and starts fresh copies of the resulting ICC application. It uses the existing
+production `icc://settings/<PageTag>` navigation route, so the actual SettingsWindow, resource dictionaries, settings model,
+and page XAML are exercised.
 
-## Isolation and URI navigation
+## Measurements
 
-The community application's Advanced.IsEnableUriScheme setting defaults to false. To use the supported production
-URI route without changing a developer's ICC profile, the script copies the build output into a unique folder under
-%TEMP%/UI.WPF.Modern/CommunitySettingsWindowTest/, creates a test-only Settings.json that enables URI navigation,
-and launches that copy with --skip-mutex-check and icc://settings/<PageTag>.
+The test-only `CommunitySettingsPerfProbe` is compiled into the temporary community application. It observes the real WPF
+window and page lifecycle and records:
 
-The installed ICC application, the source build output, and the community repository's tracked files are not modified.
-The test copy runs the normal ICC startup path, so the floating canvas and the actual settings window are both created.
-Close the test ICC process after inspection; its disposable runtime folder can then be deleted.
+- `settingsWindowLoaded`
+- `settingsWindowContentRendered`
+- `targetPageLoaded`
+- `targetPageSettled` (after the target page reaches Dispatcher ApplicationIdle)
 
-For unattended CI, the workflow builds the community application against the checked-out UI.WPF.Modern projects. It does not
-attempt to display or interact with the GUI in the hosted runner.
+Times are measured from probe module initialization inside the ICC process. Every measured sample uses a fresh process.
+The run order alternates between official NuGet and repository source to reduce file-cache and execution-order bias.
+The report includes median, mean, minimum, maximum, raw samples, and source-minus-official deltas. A negative delta means
+the repository source completed that metric sooner.
+
+The script resolves the latest **stable** `iNKORE.UI.WPF.Modern` version from NuGet.org at run time and records the exact
+version in the report. To pin a comparison, pass `-OfficialVersion 0.11.0` (or another exact version).
+
+## Isolation
+
+The production URI route is opt-in. Each benchmark process runs from a unique directory under
+`%TEMP%\UI.WPF.Modern\CommunitySettingsWindowBenchmark\`. The script enables URI navigation only in that disposable
+copy's `Settings.json`; it does not change installed ICC settings or tracked files in the community checkout.
+The test process is stopped after the target settings page has settled.
+
+Results are written under the UI.WPF.Modern repository's `artifacts/` folder:
+
+- `community-settings-window-performance.json` — complete machine-readable report.
+- `community-settings-window-performance.md` — comparison summary.
+- `official-*-events.jsonl` and `source-*-events.jsonl` — per-run lifecycle samples.
+
+The Windows Actions workflow runs the same comparison with three samples per variant and uploads the reports as an artifact.
