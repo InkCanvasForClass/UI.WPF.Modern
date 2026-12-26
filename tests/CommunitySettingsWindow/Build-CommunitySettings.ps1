@@ -76,6 +76,13 @@ function Install-SettingsWindowInstrumentation {
         @{ Old = "        public void NavigateToPage(string pageTag, Ink_Canvas.Plugins.PluginInfo pluginInfo = null)" + $nl + "        {"; New = "        public void NavigateToPage(string pageTag, Ink_Canvas.Plugins.PluginInfo pluginInfo = null)" + $nl + "        {" + $nl + '            using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("navigateToPage", pageTag);' },
         @{ Old = "                    cachedPage = Activator.CreateInstance(pageType);"; New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("navigatePageCreate", pageTag))' + $nl + "                    {" + $nl + "                        cachedPage = Activator.CreateInstance(pageType);" + $nl + "                    }" },
         @{ Old = "        private void OnRootFrameNavigated(object sender, NavigationEventArgs e)" + $nl + "        {"; New = "        private void OnRootFrameNavigated(object sender, NavigationEventArgs e)" + $nl + "        {" + $nl + '            using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("onRootFrameNavigated", (e.Content?.GetType().Name ?? "unknown") + "|isNavigating=" + _isNavigating);' },
+        @{ Old = "                SetMaxSizeAndCenter();"; New = '                using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupSetMaxSizeAndCenter"))' + $nl + "                {" + $nl + "                    SetMaxSizeAndCenter();" + $nl + "                }" },
+        @{ Old = "                RegisterDpiChangedListener();"; New = '                using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupRegisterDpiChangedListener"))' + $nl + "                {" + $nl + "                    RegisterDpiChangedListener();" + $nl + "                }" },
+        @{ Old = '                        NavigateToPage("HomePage");'; New = '                        using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupNavigateHomePage"))' + $nl + "                        {" + $nl + '                            NavigateToPage("HomePage");' + $nl + "                        }" },
+        @{ Old = "                        LoadPluginSettingsPages();"; New = '                        using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupLoadPluginSettingsPages"))' + $nl + "                        {" + $nl + "                            LoadPluginSettingsPages();" + $nl + "                        }" },
+        @{ Old = "                        UpdateUpdateBadgeVisibility();"; New = '                        using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupUpdateUpdateBadgeVisibility"))' + $nl + "                        {" + $nl + "                            UpdateUpdateBadgeVisibility();" + $nl + "                        }" },
+        @{ Old = "                        UpdateAnnouncementUnreadBadge();"; New = '                        using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupUpdateAnnouncementUnreadBadge"))' + $nl + "                        {" + $nl + "                            UpdateAnnouncementUnreadBadge();" + $nl + "                        }" },
+        @{ Old = "                        Ink_Canvas.Helpers.LocalizationHelper.BindToggleSwitchesInWindow(this);"; New = '                        using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupBindToggleSwitchLocalization"))' + $nl + "                        {" + $nl + "                            Ink_Canvas.Helpers.LocalizationHelper.BindToggleSwitchesInWindow(this);" + $nl + "                        }" },
         @{ Old = "                rootFrame.Navigate(cachedPage);"; New = '                using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("navigateFrame", pageTag))' + $nl + "                {" + $nl + "                    rootFrame.Navigate(cachedPage);" + $nl + "                }" },
         @{ Old = "        private async System.Threading.Tasks.Task PreloadAllPagesAsync()" + $nl + "        {"; New = "        private async System.Threading.Tasks.Task PreloadAllPagesAsync()" + $nl + "        {" + $nl + '            using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginPreloadScope();' },
         @{ Old = "                            var page = Activator.CreateInstance(type);" + $nl + "                            _pages[tag] = page;"; New = '                            using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginPreloadPageScope(tag, type))' + $nl + "                            {" + $nl + "                                var page = Activator.CreateInstance(type);" + $nl + "                                _pages[tag] = page;" + $nl + "                            }" }
@@ -207,6 +214,9 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
             PreloadDispatcherLagMaxMs = [double]$preloadMeasurement.DispatcherLagMaxMs
             NavigatePageCreateMs = [double](($events | Where-Object Event -eq "navigatePageCreateCompleted" | Select-Object -First 1).DurationMilliseconds)
             NavigateFrameMs = [double](($events | Where-Object Event -eq "navigateFrameCompleted" | Select-Object -First 1).DurationMilliseconds)
+            StartupPhaseTimings = @($events | Where-Object { $_.Event -like "startup*Completed" } | ForEach-Object {
+                [pscustomobject]@{ Phase = $_.Event -replace "Completed$", ""; DurationMs = [double]$_.DurationMilliseconds }
+            })
             InitializeComponentResourceInventory = [pscustomobject]@{
                 ResourceDictionariesBefore = [int]$initializeMeasurement.ResourceDictionariesBefore
                 ResourceDictionariesAfter = [int]$initializeMeasurement.ResourceDictionariesAfter
@@ -408,6 +418,13 @@ $report = [pscustomobject]@{
         } | Sort-Object MedianMs -Descending
     )
     PreloadDispatcherLagEvents = @($samples | ForEach-Object { $_.PreloadDispatcherLagEvents })
+    StartupPhaseSummary = @(
+        $samples | ForEach-Object { $_.StartupPhaseTimings } |
+        Group-Object Phase | ForEach-Object {
+            $durations = @($_.Group | ForEach-Object { [double]$_.DurationMs })
+            [pscustomobject]@{ Phase = $_.Name; SampleCount = $durations.Count; MedianMs = Get-Median -Values $durations; MeanMs = if ($durations.Count) { [Math]::Round(($durations | Measure-Object -Average).Average, 3) } else { 0 }; MaxMs = if ($durations.Count) { [Math]::Round(($durations | Measure-Object -Maximum).Maximum, 3) } else { 0 } }
+        } | Sort-Object MedianMs -Descending
+    )
     Summary = $summary
     Comparison = $comparison
 }
@@ -437,6 +454,16 @@ $markdown = @(
 )
 foreach ($item in $comparison) {
     $markdown += "| $($item.Metric) | $($item.OfficialMedianMs) ms | $($item.SourceMedianMs) ms | $($item.SourceMinusOfficialMs) ms | $($item.SourceVsOfficialPercent)% |"
+}
+$markdown += @(
+    "",
+    "## Startup work before page preloading",
+    "",
+    "| Operation | Median | Mean | Max |",
+    "|---|---:|---:|---:|"
+)
+foreach ($item in $report.StartupPhaseSummary) {
+    $markdown += "| $($item.Phase) | $($item.MedianMs) ms | $($item.MeanMs) ms | $($item.MaxMs) ms |"
 }
 $markdown += @(
     "",
