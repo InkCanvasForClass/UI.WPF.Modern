@@ -1,0 +1,9 @@
+<Project>
+  <!-- Imported only for the community main application by Build-CommunitySettings.ps1 / CI.
+       Replace its published package with this checkout's source project so the real SettingsWindow
+       is compiled and run against the controls currently under test. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'InkCanvasForClass'">
+    <PackageReference Remove="InkCanvasForClass.UI.WPF.Modern" />
+    <ProjectReference Include="$(UIWPFModernRoot)\source\iNKORE.UI.WPF.Modern.Controls\iNKORE.UI.WPF.Modern.Controls.csproj" />
+  </ItemGroup>
+</Project>
