@@ -154,7 +154,7 @@ jobs:
         shell: pwsh
         run: tests/Package/Test-Consumers.ps1 -Package (Get-Item nupkg/*.nupkg).FullName -Version $env:VERSION
 
-  # Compile the follow-up tiered-preload candidate from community/perf/defer-heavy-feature-settings-pages against this checkout's source projects.
+  # Compile the merged tiered-preload SettingsWindow from community/net6 against this checkout's source projects.
   # The Windows runner validates XAML compilation; displaying the window remains a local interactive test.
   # Compare the actual community candidate with NuGet.org's latest stable package and this source checkout.
   community-settings-window:
@@ -185,9 +185,9 @@ jobs:
           }
           dotnet --list-runtimes
 
-      - name: Checkout community tiered-preload follow-up candidate
+      - name: Checkout community net6 (includes merged tiered preload)
         shell: pwsh
-        run: git clone --depth 1 --branch perf/defer-heavy-feature-settings-pages https://github.com/InkCanvasForClass/community.git community
+        run: git clone --depth 1 --branch net6 https://github.com/InkCanvasForClass/community.git community
 
       - name: Build and benchmark official NuGet versus repository source
         shell: pwsh
