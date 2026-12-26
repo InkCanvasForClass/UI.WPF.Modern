@@ -63,7 +63,7 @@ internal static class CommunitySettingsPerfProbe
             WriteEvent(_name + "Started", detail: _detail);
         }
 
-        public virtual void Dispose()
+        public void Dispose()
         {
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             WriteMeasurement(_name, _stopwatch.Elapsed.TotalMilliseconds, _detail);
