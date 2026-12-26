@@ -153,3 +153,49 @@ jobs:
       - name: Build and run consumers
         shell: pwsh
         run: tests/Package/Test-Consumers.ps1 -Package (Get-Item nupkg/*.nupkg).FullName -Version $env:VERSION
+
+  # Compile the actual community/net6 application and SettingsWindow against this checkout's source projects.
+  # The Windows runner validates XAML compilation; displaying the window remains a local interactive test.
+  community-settings-window:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3.0.0
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Checkout community net6
+        shell: pwsh
+        run: git clone --depth 1 --branch net6 https://github.com/InkCanvasForClass/community.git community
+
+      - name: Restore community app with local UI.WPF.Modern project
+        shell: pwsh
+        run: |
+          $project = Join-Path $env:GITHUB_WORKSPACE 'community/Ink Canvas/InkCanvasForClass.csproj'
+          $targets = Join-Path $env:GITHUB_WORKSPACE 'tests/CommunitySettingsWindow/UseLocalUIWPFModern.targets'
+          dotnet restore $project `
+            "-p:UIWPFModernRoot=$env:GITHUB_WORKSPACE" `
+            "-p:CustomAfterMicrosoftCommonTargets=$targets" `
+            -p:RestorePackagesWithLockFile=false -p:RestoreLockedMode=false
+          if ($LASTEXITCODE -ne 0) { throw "Community restore with local UI project failed." }
+
+      - name: Build production community app and settings pages
+        shell: pwsh
+        run: |
+          $project = Join-Path $env:GITHUB_WORKSPACE 'community/Ink Canvas/InkCanvasForClass.csproj'
+          $targets = Join-Path $env:GITHUB_WORKSPACE 'tests/CommunitySettingsWindow/UseLocalUIWPFModern.targets'
+          msbuild $project /m /p:Configuration=Debug /p:Platform=AnyCPU /p:Restore=false `
+            "-p:UIWPFModernRoot=$env:GITHUB_WORKSPACE" `
+            "-p:CustomAfterMicrosoftCommonTargets=$targets" `
+            -verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { throw "Community/net6 application build failed." }
+
+          $exe = Join-Path $env:GITHUB_WORKSPACE 'community/Ink Canvas/bin/Debug/AnyCPU/net6.0-windows10.0.19041.0/InkCanvasForClass.exe'
+          if (-not (Test-Path $exe)) {
+            throw "The production community executable was not generated at the expected AnyCPU path: $exe"
+          }
