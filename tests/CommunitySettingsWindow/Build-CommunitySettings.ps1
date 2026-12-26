@@ -65,6 +65,26 @@ function Invoke-CommunityBuild([string]$Variant, [string]$Destination) {
     Write-Output "Copied $Variant runtime to $Destination"
 }
 
+function Install-SettingsWindowInstrumentation {
+    $script:settingsWindowSourcePath = Join-Path $CommunityRoot "Ink Canvas\Windows\SettingsViews\SettingsWindow.xaml.cs"
+    if (-not (Test-Path -LiteralPath $script:settingsWindowSourcePath -PathType Leaf)) { throw "Could not find production SettingsWindow source." }
+    $script:originalSettingsWindowSourceBytes = [System.IO.File]::ReadAllBytes($script:settingsWindowSourcePath)
+    $source = [System.IO.File]::ReadAllText($script:settingsWindowSourcePath).Replace(([string][char]13 + [char]10), [string][char]10)
+    $nl = [string][char]10
+    $replacements = @(
+        @{ Old = "            InitializeComponent();"; New = '            global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.Measure("settingsWindowInitializeComponent", InitializeComponent);' },
+        @{ Old = "        public void NavigateToPage(string pageTag, Ink_Canvas.Plugins.PluginInfo pluginInfo = null)" + $nl + "        {"; New = "        public void NavigateToPage(string pageTag, Ink_Canvas.Plugins.PluginInfo pluginInfo = null)" + $nl + "        {" + $nl + '            using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("navigateToPage", pageTag);' },
+        @{ Old = "        private void OnRootFrameNavigated(object sender, NavigationEventArgs e)" + $nl + "        {"; New = "        private void OnRootFrameNavigated(object sender, NavigationEventArgs e)" + $nl + "        {" + $nl + '            using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("onRootFrameNavigated", (e.Content?.GetType().Name ?? "unknown") + "|isNavigating=" + _isNavigating);' },
+        @{ Old = "        private async System.Threading.Tasks.Task PreloadAllPagesAsync()" + $nl + "        {"; New = "        private async System.Threading.Tasks.Task PreloadAllPagesAsync()" + $nl + "        {" + $nl + '            using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginPreloadScope();' }
+    )
+    foreach ($replacement in $replacements) {
+        if (-not $source.Contains($replacement.Old)) { throw "Instrumentation anchor not found: $($replacement.Old.Split([char]10)[0])" }
+        $source = $source.Replace($replacement.Old, $replacement.New)
+    }
+    [System.IO.File]::WriteAllText($script:settingsWindowSourcePath, $source, [System.Text.UTF8Encoding]::new($false))
+    Write-Output "Temporarily instrumented production SettingsWindow; original source will be restored in finally."
+}
+
 function Read-PerfEvents([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return @() }
     $items = @()
@@ -116,13 +136,13 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
         $process = [System.Diagnostics.Process]::Start($startInfo)
         if ($null -eq $process) { throw "Failed to start the $Variant ICC process." }
 
-        $deadline = [DateTime]::UtcNow.AddSeconds(120)
+        $deadline = [DateTime]::UtcNow.AddSeconds(240)
         $events = @()
 
         while ([DateTime]::UtcNow -lt $deadline) {
             Start-Sleep -Milliseconds 250
             $events = @(Read-PerfEvents -Path $eventsPath)
-            if (($events.Event -contains "targetPageSecondRendering") -and ($events.Event -contains "settingsWindowContentRendered")) { break }
+            if (($events.Event -contains "targetPageSecondRendering") -and ($events.Event -contains "settingsWindowContentRendered") -and ($events.Event -contains "preloadAllPagesAsyncCompleted")) { break }
 
             $process.Refresh()
             if ($process.HasExited) {
@@ -134,9 +154,9 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
             $observed = ($events | ForEach-Object { $_.Event }) -join ", "
             throw "The ICC startup probe did not initialize for $Variant. Events: [$observed]. Runtime: $runtimeRoot"
         }
-        if ($events.Event -notcontains "targetPageSecondRendering") {
+        if ($events.Event -notcontains "targetPageSecondRendering" -or $events.Event -notcontains "preloadAllPagesAsyncCompleted") {
             $observed = ($events | ForEach-Object { $_.Event }) -join ", "
-            throw "Timed out waiting for '$PageTag' in $Variant ICC. Events: [$observed]. Runtime: $runtimeRoot"
+            throw "Timed out waiting for page render and preload completion for '$PageTag' in $Variant ICC. Events: [$observed]. Runtime: $runtimeRoot"
         }
 
         $times = @{}
@@ -144,6 +164,19 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
         foreach ($name in @("settingsWindowLoaded", "settingsWindowContentRendered", "targetPageLoaded", "targetPageFirstLayoutUpdated", "targetPageFirstRendering", "targetPageSecondRendering")) {
             if (-not $times.ContainsKey($name)) { throw "Probe did not record '$name' for $Variant." }
         }
+
+        $initializeMeasurement = $events | Where-Object Event -eq "settingsWindowInitializeComponentCompleted" | Select-Object -First 1
+        $navigateMeasurement = $events | Where-Object Event -eq "navigateToPageCompleted" | Select-Object -First 1
+        $rootFrameMeasurements = @($events | Where-Object Event -eq "onRootFrameNavigatedCompleted")
+        $rootFrameFull = $rootFrameMeasurements | Where-Object { $_.Detail -match "isNavigating=False" } | Select-Object -First 1
+        if ($null -eq $rootFrameFull -and $rootFrameMeasurements.Count -gt 0) { $rootFrameFull = $rootFrameMeasurements | Select-Object -First 1 }
+        $preloadMeasurement = $events | Where-Object Event -eq "preloadAllPagesAsyncCompleted" | Select-Object -First 1
+        foreach ($required in @(
+            @{ Name = "settingsWindowInitializeComponentCompleted"; Value = $initializeMeasurement },
+            @{ Name = "navigateToPageCompleted"; Value = $navigateMeasurement },
+            @{ Name = "onRootFrameNavigatedCompleted"; Value = $rootFrameFull },
+            @{ Name = "preloadAllPagesAsyncCompleted"; Value = $preloadMeasurement }
+        )) { if ($null -eq $required.Value) { throw "Probe did not record '$($required.Name)' for $Variant." } }
 
         $rawPath = Join-Path $artifactsRoot ("{0}-{1}-events.jsonl" -f $Variant, $Iteration)
         Copy-Item -LiteralPath $eventsPath -Destination $rawPath -Force
@@ -159,6 +192,16 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
             TargetPageFirstRenderingMs = $times["targetPageFirstRendering"]
             PageLoadedToFirstLayoutMs = [Math]::Round($times["targetPageFirstLayoutUpdated"] - $times["targetPageLoaded"], 3)
             PageLoadedToFirstRenderingMs = [Math]::Round($times["targetPageFirstRendering"] - $times["targetPageLoaded"], 3)
+            InitializeComponentMs = [double]$initializeMeasurement.DurationMilliseconds
+            NavigateToPageMs = [double]$navigateMeasurement.DurationMilliseconds
+            OnRootFrameNavigatedMs = [double]$rootFrameFull.DurationMilliseconds
+            OnRootFrameNavigatedDetail = [string]$rootFrameFull.Detail
+            OnRootFrameNavigatedCallCount = $rootFrameMeasurements.Count
+            PreloadAllPagesAsyncMs = [double]$preloadMeasurement.DurationMilliseconds
+            PreloadDispatcherHeartbeatCount = [int]$preloadMeasurement.DispatcherHeartbeatCount
+            PreloadDispatcherLagAverageMs = [double]$preloadMeasurement.DispatcherLagAverageMs
+            PreloadDispatcherLagP95Ms = [double]$preloadMeasurement.DispatcherLagP95Ms
+            PreloadDispatcherLagMaxMs = [double]$preloadMeasurement.DispatcherLagMaxMs
             RuntimeDirectory = $runtimeRoot
             RawEvents = $rawPath
         }
@@ -205,10 +248,14 @@ if (-not (Test-Path -LiteralPath $targetsPath -PathType Leaf)) { throw "Missing 
 # Restore may rewrite package lock files for each dependency variant. Keep exact byte copies and
 # restore the caller's files even when restore, build, or a benchmark sample fails.
 $originalLockFiles = @{}
+$settingsWindowSourcePath = Join-Path $CommunityRoot "Ink Canvas\Windows\SettingsViews\SettingsWindow.xaml.cs"
+$originalSettingsWindowSourceBytes = $null
 Get-ChildItem -LiteralPath $CommunityRoot -Filter "packages.lock.json" -File -Recurse |
     ForEach-Object { $originalLockFiles[$_.FullName] = [System.IO.File]::ReadAllBytes($_.FullName) }
 
 try {
+Install-SettingsWindowInstrumentation
+$originalSettingsWindowSourceBytes = $script:originalSettingsWindowSourceBytes
 $branch = (& git -C $CommunityRoot branch --show-current 2>$null).Trim()
 if ($branch -and $branch -ne "net6") {
     Write-Warning "Selected checkout is on '$branch', not 'net6'; building its current working tree."
@@ -263,7 +310,14 @@ $metricNames = @(
     "TargetPageFirstLayoutUpdatedMs",
     "TargetPageFirstRenderingMs",
     "PageLoadedToFirstLayoutMs",
-    "PageLoadedToFirstRenderingMs"
+    "PageLoadedToFirstRenderingMs",
+    "InitializeComponentMs",
+    "NavigateToPageMs",
+    "OnRootFrameNavigatedMs",
+    "PreloadAllPagesAsyncMs",
+    "PreloadDispatcherLagAverageMs",
+    "PreloadDispatcherLagP95Ms",
+    "PreloadDispatcherLagMaxMs"
 )
 $summary = @()
 foreach ($variant in @("official", "source")) {
@@ -308,7 +362,7 @@ $report = [pscustomobject]@{
     OfficialPackageVersion = $resolvedOfficialVersion
     TargetPage = $PageTag
     IterationsPerVariant = $Iterations
-    TimingOrigin = "Probe module initialization; page layout and two CompositionTarget.Rendering callbacks are recorded separately"
+    TimingOrigin = "Probe module initialization; temporary source scopes measure SettingsWindow methods; preload Dispatcher heartbeat samples at Input priority every 16ms"
     Samples = $samples
     Summary = $summary
     Comparison = $comparison
@@ -326,6 +380,11 @@ $markdown = @(
     "- Page: $PageTag",
     "- Samples per variant: $Iterations",
     "- Each sample launches a fresh ICC process; run order alternates.",
+    "- InitializeComponentMs measures the production SettingsWindow XAML/resource initialization call.",
+    "- NavigateToPageMs includes page construction/cache lookup and Frame.Navigate.",
+    "- OnRootFrameNavigatedMs measures the navigation callback including selection traversal, scrolling setup and input-handler binding; detail records _isNavigating.",
+    "- PreloadAllPagesAsyncMs includes its initial 1-second delay and all page construction/yields.",
+    "- Preload Dispatcher lag is sampled with a 16ms Dispatcher Input-priority heartbeat; P95/max expose UI-thread queue contention.",
     "- PageLoadedToFirstLayoutMs and PageLoadedToFirstRenderingMs include the page instance Loaded handler (settings population).",
     "- Window ContentRendered is a separate window-level milestone and may occur before or after target-page navigation.",
     "",
@@ -357,6 +416,8 @@ finally {
                 Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
             }
         }
+
+    if ($null -ne $originalSettingsWindowSourceBytes -and (Test-Path -LiteralPath $settingsWindowSourcePath)) { [System.IO.File]::WriteAllBytes($settingsWindowSourcePath, $originalSettingsWindowSourceBytes) }
 
     foreach ($lockPath in $originalLockFiles.Keys) {
         [System.IO.File]::WriteAllBytes($lockPath, $originalLockFiles[$lockPath])
