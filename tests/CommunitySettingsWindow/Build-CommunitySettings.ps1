@@ -38,7 +38,7 @@ function Invoke-CommunityBuild([string]$Variant, [string]$Destination) {
         "-p:UIWPFModernOfficialVersion=$resolvedOfficialVersion",
         "-p:UIWPFModernPerfInstrumentation=true",
         "-p:CustomAfterMicrosoftCommonTargets=$targetsPath",
-        "-p:RestorePackagesWithLockFile=false",
+        "-p:RestorePackagesWithLockFile=true",
         "-p:RestoreLockedMode=false"
     )
 
@@ -182,6 +182,13 @@ $targetsPath = Join-Path $PSScriptRoot "UseLocalUIWPFModern.targets"
 if (-not (Test-Path -LiteralPath $projectPath -PathType Leaf)) { throw "Invalid community root: $CommunityRoot" }
 if (-not (Test-Path -LiteralPath $targetsPath -PathType Leaf)) { throw "Missing MSBuild override: $targetsPath" }
 
+# Restore may rewrite package lock files for each dependency variant. Keep exact byte copies and
+# restore the caller's files even when restore, build, or a benchmark sample fails.
+$originalLockFiles = @{}
+Get-ChildItem -LiteralPath $CommunityRoot -Filter "packages.lock.json" -File -Recurse |
+    ForEach-Object { $originalLockFiles[$_.FullName] = [System.IO.File]::ReadAllBytes($_.FullName) }
+
+try {
 $branch = (& git -C $CommunityRoot branch --show-current 2>$null).Trim()
 if ($branch -and $branch -ne "net6") {
     Write-Warning "Selected checkout is on '$branch', not 'net6'; building its current working tree."
@@ -318,3 +325,16 @@ Write-Step "Source minus official (negative means repository source is faster)"
 $comparison | Format-Table -AutoSize | Out-String | Write-Output
 Write-Output "JSON report: $reportPath"
 Write-Output "Markdown report: $markdownPath"
+}
+finally {
+    Get-ChildItem -LiteralPath $CommunityRoot -Filter "packages.lock.json" -File -Recurse |
+        ForEach-Object {
+            if (-not $originalLockFiles.ContainsKey($_.FullName)) {
+                Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+    foreach ($lockPath in $originalLockFiles.Keys) {
+        [System.IO.File]::WriteAllBytes($lockPath, $originalLockFiles[$lockPath])
+    }
+}
