@@ -538,7 +538,7 @@ $markdown += @(
     "|---|---:|---|---|---:|---:|---:|---|"
 )
 foreach ($item in @($report.PreloadDispatcherSlowOperations | Where-Object { -not [string]::IsNullOrWhiteSpace($_.PostingStack) } | Sort-Object { [Math]::Max([double]$_.QueueWaitMs, [Math]::Max([double]$_.InactiveDeferredMs, [double]$_.ExecutionMs)) } -Descending | Select-Object -First 30)) {
-    $stack = ([string]$item.PostingStack -replace '\\r?\\n', ' <- ')
+    $stack = ([string]$item.PostingStack -replace '\r?\n', ' <- ')
     if ($stack.Length -gt 220) { $stack = $stack.Substring(0, 217) + "..." }
     $phase = "$($item.PostedPhase) → $($item.StartedPhase)"
     $markdown += "| $($item.Variant) | $($item.Iteration) | $($item.Priority) | $phase | $($item.QueueWaitMs) ms | $($item.InactiveDeferredMs) ms | $($item.ExecutionMs) ms | $stack |"
