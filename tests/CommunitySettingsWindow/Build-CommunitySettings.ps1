@@ -85,6 +85,7 @@ function Install-SettingsWindowInstrumentation {
         @{ Old = "                        Ink_Canvas.Helpers.LocalizationHelper.BindToggleSwitchesInWindow(this);"; New = '                        using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupBindToggleSwitchLocalization"))' + $nl + "                        {" + $nl + "                            Ink_Canvas.Helpers.LocalizationHelper.BindToggleSwitchesInWindow(this);" + $nl + "                        }" },
         @{ Old = "                rootFrame.Navigate(cachedPage);"; New = '                using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("navigateFrame", pageTag))' + $nl + "                {" + $nl + "                    rootFrame.Navigate(cachedPage);" + $nl + "                }" },
         @{ Old = "        private async System.Threading.Tasks.Task PreloadAllPagesAsync()" + $nl + "        {"; New = "        private async System.Threading.Tasks.Task PreloadAllPagesAsync()" + $nl + "        {" + $nl + '            using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginPreloadScope();' },
+        @{ Old = "            await System.Threading.Tasks.Task.Delay(1000);"; New = "            await System.Threading.Tasks.Task.Delay(1000);" + $nl + '            global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.MarkPreloadWaitCompleted();' },
         @{ Old = "                            var page = Activator.CreateInstance(type);" + $nl + "                            _pages[tag] = page;"; New = '                            using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginPreloadPageScope(tag, type))' + $nl + "                            {" + $nl + "                                var page = Activator.CreateInstance(type);" + $nl + "                                _pages[tag] = page;" + $nl + "                            }" }
     )
     foreach ($replacement in $replacements) {
@@ -233,6 +234,17 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
             PreloadDispatcherLagEvents = @($events | Where-Object Event -eq "preloadDispatcherLag" | ForEach-Object {
                 [pscustomobject]@{ Page = $_.Detail; LagMs = [double]$_.DurationMilliseconds; ElapsedMs = [double]$_.ElapsedMilliseconds }
             })
+            PreloadInitialWaitMs = [double](($events | Where-Object Event -eq "preloadInitialWaitCompleted" | Select-Object -First 1).DurationMilliseconds)
+            PreloadDispatcherOperationSummary = @($preloadMeasurement.DispatcherOperationSummary)
+            PreloadDispatcherSlowOperations = @($events | Where-Object Event -eq "preloadDispatcherOperationSlow" | ForEach-Object {
+                [pscustomobject]@{
+                    Phase = [string]$_.Phase
+                    Priority = [string]$_.Priority
+                    QueueWaitMs = [double]$_.QueueWaitMs
+                    ExecutionMs = [double]$_.ExecutionMs
+                    ElapsedMs = [double]$_.ElapsedMilliseconds
+                }
+            })
             RuntimeDirectory = $runtimeRoot
             RawEvents = $rawPath
         }
@@ -348,6 +360,7 @@ $metricNames = @(
     "NavigateFrameMs",
     "OnRootFrameNavigatedMs",
     "PreloadAllPagesAsyncMs",
+    "PreloadInitialWaitMs",
     "PreloadDispatcherLagAverageMs",
     "PreloadDispatcherLagP95Ms",
     "PreloadDispatcherLagMaxMs"
@@ -395,7 +408,7 @@ $report = [pscustomobject]@{
     OfficialPackageVersion = $resolvedOfficialVersion
     TargetPage = $PageTag
     IterationsPerVariant = $Iterations
-    TimingOrigin = "Probe module initialization; temporary source scopes measure SettingsWindow methods; preload Dispatcher heartbeat samples at Input priority every 16ms"
+    TimingOrigin = "Probe module initialization; temporary source scopes measure SettingsWindow methods; preload uses a 16ms Input heartbeat and Dispatcher.Hooks to capture operation queue wait and execution duration by priority and phase"
     Samples = $samples
     PreloadPageSummary = @(
         $samples | ForEach-Object {
@@ -418,6 +431,22 @@ $report = [pscustomobject]@{
         } | Sort-Object MedianMs -Descending
     )
     PreloadDispatcherLagEvents = @($samples | ForEach-Object { $_.PreloadDispatcherLagEvents })
+    PreloadDispatcherOperationSummary = @($samples | ForEach-Object {
+        $variant = $_.Variant
+        $_.PreloadDispatcherOperationSummary | ForEach-Object {
+            [pscustomobject]@{
+                Variant = $variant
+                Phase = $_.Phase
+                Priority = $_.Priority
+                Count = [int]$_.Count
+                QueueWaitP95Ms = [double]$_.QueueWaitP95Ms
+                QueueWaitMaxMs = [double]$_.QueueWaitMaxMs
+                ExecutionP95Ms = [double]$_.ExecutionP95Ms
+                ExecutionMaxMs = [double]$_.ExecutionMaxMs
+            }
+        }
+    })
+    PreloadDispatcherSlowOperations = @($samples | ForEach-Object { $_.PreloadDispatcherSlowOperations })
     StartupPhaseSummary = @(
         $samples | ForEach-Object { $_.StartupPhaseTimings } |
         Group-Object Phase | ForEach-Object {
@@ -444,8 +473,8 @@ $markdown = @(
     "- InitializeComponentMs measures the production SettingsWindow XAML/resource initialization call.",
     "- NavigateToPageMs includes page construction/cache lookup and Frame.Navigate; NavigatePageCreateMs and NavigateFrameMs split the cold path.",
     "- OnRootFrameNavigatedMs measures the navigation callback including selection traversal, scrolling setup and input-handler binding; detail records _isNavigating.",
-    "- PreloadAllPagesAsyncMs includes its initial 1-second delay and all page construction/yields.",
-    "- Preload Dispatcher lag is sampled with a 16ms Dispatcher Input-priority heartbeat; P95/max expose UI-thread queue contention.",
+    "- PreloadAllPagesAsyncMs includes its initial 1-second delay and all page construction/yields; PreloadInitialWaitMs ends when that delay continuation actually resumes on the Dispatcher.",
+    "- Preload Dispatcher lag is sampled with a 16ms Dispatcher Input-priority heartbeat. Dispatcher.Hooks separately records operation queue wait and execution duration by priority and the phase in which each operation was posted.",
     "- PageLoadedToFirstLayoutMs and PageLoadedToFirstRenderingMs include the page instance Loaded handler (settings population).",
     "- Window ContentRendered is a separate window-level milestone and may occur before or after target-page navigation.",
     "",
@@ -464,6 +493,18 @@ $markdown += @(
 )
 foreach ($item in $report.StartupPhaseSummary) {
     $markdown += "| $($item.Phase) | $($item.MedianMs) ms | $($item.MeanMs) ms | $($item.MaxMs) ms |"
+}
+$markdown += @(
+    "",
+    "## Dispatcher operation queue and execution attribution",
+    "",
+    "Queue wait is the time from DispatcherHooks.OperationPosted to OperationStarted; execution is OperationStarted to OperationCompleted. Phase is captured when an operation is posted, so the initial wait and later page-preload work remain distinguishable.",
+    "",
+    "| Variant | Phase | Priority | Count | Queue P95 | Queue max | Execution P95 | Execution max |",
+    "|---|---|---|---:|---:|---:|---:|---:|"
+)
+foreach ($item in $report.PreloadDispatcherOperationSummary) {
+    $markdown += "| $($item.Variant) | $($item.Phase) | $($item.Priority) | $($item.Count) | $($item.QueueWaitP95Ms) ms | $($item.QueueWaitMaxMs) ms | $($item.ExecutionP95Ms) ms | $($item.ExecutionMaxMs) ms |"
 }
 $markdown += @(
     "",
