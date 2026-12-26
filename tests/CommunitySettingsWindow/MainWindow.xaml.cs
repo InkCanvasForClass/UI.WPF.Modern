@@ -63,6 +63,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (!int.TryParse(IterationsTextBox.Text.Trim(), out var iterations) ||
+            iterations < 1 || iterations > 10)
+        {
+            SetStatus("Measured runs must be an integer between 1 and 10.");
+            return;
+        }
+
         var scriptPath = Path.Combine(
             _uiRepositoryRoot,
             "tests",
@@ -76,7 +83,7 @@ public partial class MainWindow : Window
         }
 
         BuildAndOpenButton.IsEnabled = false;
-        SetStatus("Building community/net6 against the current UI.WPF.Modern source. This can take several minutes.");
+        SetStatus($"Building official NuGet and repository-source variants, then measuring {iterations} fresh processes each. Results are saved under the repository artifacts folder.");
 
         try
         {
@@ -100,6 +107,10 @@ public partial class MainWindow : Window
             startInfo.ArgumentList.Add(communityRoot);
             startInfo.ArgumentList.Add("-PageTag");
             startInfo.ArgumentList.Add(pageTag);
+            startInfo.ArgumentList.Add("-Mode");
+            startInfo.ArgumentList.Add("Compare");
+            startInfo.ArgumentList.Add("-Iterations");
+            startInfo.ArgumentList.Add(iterations.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
             var settingKey = SettingKeyTextBox.Text.Trim();
             if (!string.IsNullOrEmpty(settingKey))
@@ -128,8 +139,8 @@ public partial class MainWindow : Window
             if (process.ExitCode == 0)
             {
                 SetStatus(string.IsNullOrWhiteSpace(combinedOutput)
-                    ? "The production SettingsWindow was launched."
-                    : $"The production SettingsWindow was launched.{Environment.NewLine}{Tail(combinedOutput, 18)}");
+                    ? "The performance comparison completed."
+                    : $"The performance comparison completed.{Environment.NewLine}{Tail(combinedOutput, 24)}");
             }
             else
             {
