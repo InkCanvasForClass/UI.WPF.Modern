@@ -174,6 +174,7 @@ internal static class CommunitySettingsPerfProbe
             new Dictionary<DispatcherOperation, DispatcherOperationTiming>();
         private readonly List<DispatcherOperationTiming> _completedOperations =
             new List<DispatcherOperationTiming>();
+        private readonly object _operationLock = new object();
         private double _nextTickMs = 16;
         private double _initialWaitMs;
         private string _currentPhase = "preload-wait";
@@ -202,7 +203,7 @@ internal static class CommunitySettingsPerfProbe
 
         internal void SetPhase(string phase)
         {
-            _currentPhase = phase ?? "unknown";
+            lock (_operationLock) _currentPhase = phase ?? "unknown";
         }
 
         internal void MarkWaitCompleted()
@@ -218,34 +219,48 @@ internal static class CommunitySettingsPerfProbe
         {
             var operation = e.Operation;
             if (operation == null) return;
-            _pendingOperations[operation] = new DispatcherOperationTiming
+            lock (_operationLock)
             {
-                Phase = _currentPhase,
-                Priority = operation.Priority.ToString(),
-                PostedMs = _heartbeat.Elapsed.TotalMilliseconds
-            };
-            _postedOperationCount++;
+                _pendingOperations[operation] = new DispatcherOperationTiming
+                {
+                    Phase = _currentPhase,
+                    Priority = operation.Priority.ToString(),
+                    PostedMs = _heartbeat.Elapsed.TotalMilliseconds
+                };
+                _postedOperationCount++;
+            }
         }
 
         private void OnDispatcherOperationStarted(object sender, DispatcherHookEventArgs e)
         {
-            if (e.Operation == null || !_pendingOperations.TryGetValue(e.Operation, out var timing)) return;
-            timing.StartedMs = _heartbeat.Elapsed.TotalMilliseconds;
-            _startedOperationCount++;
+            if (e.Operation == null) return;
+            lock (_operationLock)
+            {
+                if (!_pendingOperations.TryGetValue(e.Operation, out var timing)) return;
+                timing.StartedMs = _heartbeat.Elapsed.TotalMilliseconds;
+                _startedOperationCount++;
+            }
         }
 
         private void OnDispatcherOperationCompleted(object sender, DispatcherHookEventArgs e)
         {
-            if (e.Operation == null || !_pendingOperations.TryGetValue(e.Operation, out var timing)) return;
-            timing.CompletedMs = _heartbeat.Elapsed.TotalMilliseconds;
-            _pendingOperations.Remove(e.Operation);
-            _completedOperations.Add(timing);
+            if (e.Operation == null) return;
+            lock (_operationLock)
+            {
+                if (!_pendingOperations.TryGetValue(e.Operation, out var timing)) return;
+                timing.CompletedMs = _heartbeat.Elapsed.TotalMilliseconds;
+                _pendingOperations.Remove(e.Operation);
+                _completedOperations.Add(timing);
+            }
         }
 
         private void OnDispatcherOperationAborted(object sender, DispatcherHookEventArgs e)
         {
             if (e.Operation == null) return;
-            if (_pendingOperations.Remove(e.Operation)) _abortedOperationCount++;
+            lock (_operationLock)
+            {
+                if (_pendingOperations.Remove(e.Operation)) _abortedOperationCount++;
+            }
         }
 
         private void OnTick(object sender, EventArgs e)
@@ -281,9 +296,23 @@ internal static class CommunitySettingsPerfProbe
             _dispatcher.Hooks.OperationAborted -= OnDispatcherOperationAborted;
             SetPreloadAttribution("preload-complete");
 
+            DispatcherOperationTiming[] completedOperations;
+            int pendingOperationCount;
+            int postedOperationCount;
+            int startedOperationCount;
+            int abortedOperationCount;
+            lock (_operationLock)
+            {
+                completedOperations = _completedOperations.ToArray();
+                pendingOperationCount = _pendingOperations.Count;
+                postedOperationCount = _postedOperationCount;
+                startedOperationCount = _startedOperationCount;
+                abortedOperationCount = _abortedOperationCount;
+            }
+
             var sortedLags = _dispatcherLags.OrderBy(value => value).ToArray();
             var lagP95Index = sortedLags.Length == 0 ? 0 : (int)Math.Ceiling(sortedLags.Length * 0.95) - 1;
-            var operationSummary = _completedOperations
+            var operationSummary = completedOperations
                 .GroupBy(operation => new { operation.Phase, operation.Priority })
                 .Select(group => new
                 {
@@ -298,8 +327,8 @@ internal static class CommunitySettingsPerfProbe
                 .OrderByDescending(item => item.QueueWaitMaxMs)
                 .ToArray();
 
-            foreach (var operation in _completedOperations
-                .Where(item => item.QueueWaitMs >= 24 || item.ExecutionMs >= 24)
+            foreach (var operation in completedOperations
+                .Where(item => item.QueueWaitMs >= 24 || item.ExecutionMs >= 24))
                 .OrderByDescending(item => Math.Max(item.QueueWaitMs, item.ExecutionMs))
                 .Take(100))
             {
@@ -323,11 +352,11 @@ internal static class CommunitySettingsPerfProbe
                     DispatcherLagP95Ms = sortedLags.Length == 0 ? 0 : Math.Round(sortedLags[lagP95Index], 3),
                     DispatcherLagMaxMs = sortedLags.Length == 0 ? 0 : Math.Round(sortedLags[sortedLags.Length - 1], 3),
                     PreloadInitialWaitMs = Math.Round(_initialWaitMs, 3),
-                    DispatcherOperationsPosted = _postedOperationCount,
-                    DispatcherOperationsStarted = _startedOperationCount,
-                    DispatcherOperationsCompleted = _completedOperations.Count,
-                    DispatcherOperationsAborted = _abortedOperationCount,
-                    DispatcherOperationsPendingAtEnd = _pendingOperations.Count,
+                    DispatcherOperationsPosted = postedOperationCount,
+                    DispatcherOperationsStarted = startedOperationCount,
+                    DispatcherOperationsCompleted = completedOperations.Length,
+                    DispatcherOperationsAborted = abortedOperationCount,
+                    DispatcherOperationsPendingAtEnd = pendingOperationCount,
                     DispatcherOperationSummary = operationSummary
                 });
             _activePreloadScope = null;
