@@ -99,4 +99,4 @@ caused the delay. Dispatcher operation events add priority-based queue/execution
 without claiming to identify the delegate behind each WPF operation.
 
 
-Dispatcher operation summaries accumulate only eligible-priority queue wait. `OperationPriorityChanged` splits active queue intervals from time held at `DispatcherPriority.Inactive` (`InactiveDeferredMs`). Execution is `OperationStarted` to `OperationCompleted`. Both posted and started phases are recorded so operations queued during the initial delay but resumed afterwards are not misclassified.
+Dispatcher operation summaries accumulate only eligible-priority queue wait. `OperationPriorityChanged` splits active queue intervals from time held at `DispatcherPriority.Inactive` (`InactiveDeferredMs`). Execution is `OperationStarted` to `OperationCompleted`. Both posted and started phases are recorded so operations queued during the initial delay but resumed afterwards are not misclassified. Operations completed without an observed `OperationStarted` hook are counted separately and excluded from execution-time calculations, preventing a missing start event from being interpreted as a long-running callback.
