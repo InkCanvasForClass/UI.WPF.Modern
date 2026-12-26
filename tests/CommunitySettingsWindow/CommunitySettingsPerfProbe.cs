@@ -155,13 +155,22 @@ internal static class CommunitySettingsPerfProbe
     {
         private sealed class DispatcherOperationTiming
         {
-            internal string Phase;
+            internal string PostedPhase;
+            internal string StartedPhase;
+            internal string InitialPriority;
             internal string Priority;
+            internal string PriorityAtStart;
             internal double PostedMs;
             internal double StartedMs;
             internal double CompletedMs;
+            internal double ActiveWaitStartedMs;
+            internal double InactiveWaitStartedMs;
+            internal double ActiveQueueWaitMs;
+            internal double InactiveDeferredMs;
 
-            internal double QueueWaitMs => Math.Max(0, StartedMs - PostedMs);
+            // Inactive is an explicit deferral, not time spent waiting in an eligible queue.
+            // Keep it separate so a later priority promotion does not inflate dispatcher lag.
+            internal double QueueWaitMs => ActiveQueueWaitMs;
             internal double ExecutionMs => Math.Max(0, CompletedMs - StartedMs);
         }
 
@@ -189,6 +198,7 @@ internal static class CommunitySettingsPerfProbe
             WriteEvent("preloadAllPagesAsyncStarted");
             _dispatcher = Dispatcher.CurrentDispatcher;
             _dispatcher.Hooks.OperationPosted += OnDispatcherOperationPosted;
+            _dispatcher.Hooks.OperationPriorityChanged += OnDispatcherOperationPriorityChanged;
             _dispatcher.Hooks.OperationStarted += OnDispatcherOperationStarted;
             _dispatcher.Hooks.OperationCompleted += OnDispatcherOperationCompleted;
             _dispatcher.Hooks.OperationAborted += OnDispatcherOperationAborted;
@@ -221,13 +231,48 @@ internal static class CommunitySettingsPerfProbe
             if (operation == null) return;
             lock (_operationLock)
             {
+                var postedMs = _heartbeat.Elapsed.TotalMilliseconds;
+                var priority = operation.Priority.ToString();
                 _pendingOperations[operation] = new DispatcherOperationTiming
                 {
-                    Phase = _currentPhase,
-                    Priority = operation.Priority.ToString(),
-                    PostedMs = _heartbeat.Elapsed.TotalMilliseconds
+                    PostedPhase = _currentPhase,
+                    InitialPriority = priority,
+                    Priority = priority,
+                    PostedMs = postedMs,
+                    ActiveWaitStartedMs = priority == "Inactive" ? 0 : postedMs,
+                    InactiveWaitStartedMs = priority == "Inactive" ? postedMs : 0
                 };
                 _postedOperationCount++;
+            }
+        }
+
+        private void OnDispatcherOperationPriorityChanged(object sender, DispatcherHookEventArgs e)
+        {
+            if (e.Operation == null) return;
+            lock (_operationLock)
+            {
+                if (!_pendingOperations.TryGetValue(e.Operation, out var timing)) return;
+                var now = _heartbeat.Elapsed.TotalMilliseconds;
+                var nextPriority = e.Operation.Priority.ToString();
+                if (string.Equals(timing.Priority, nextPriority, StringComparison.Ordinal)) return;
+
+                if (timing.Priority == "Inactive")
+                {
+                    if (timing.InactiveWaitStartedMs > 0)
+                        timing.InactiveDeferredMs += Math.Max(0, now - timing.InactiveWaitStartedMs);
+                    timing.InactiveWaitStartedMs = 0;
+                    if (nextPriority != "Inactive") timing.ActiveWaitStartedMs = now;
+                }
+                else
+                {
+                    if (timing.ActiveWaitStartedMs > 0)
+                        timing.ActiveQueueWaitMs += Math.Max(0, now - timing.ActiveWaitStartedMs);
+                    timing.ActiveWaitStartedMs = 0;
+                    if (nextPriority == "Inactive") timing.InactiveWaitStartedMs = now;
+                    else timing.ActiveWaitStartedMs = now;
+                }
+
+                timing.Priority = nextPriority;
             }
         }
 
@@ -237,7 +282,23 @@ internal static class CommunitySettingsPerfProbe
             lock (_operationLock)
             {
                 if (!_pendingOperations.TryGetValue(e.Operation, out var timing)) return;
-                timing.StartedMs = _heartbeat.Elapsed.TotalMilliseconds;
+                var now = _heartbeat.Elapsed.TotalMilliseconds;
+                if (timing.Priority == "Inactive")
+                {
+                    if (timing.InactiveWaitStartedMs > 0)
+                        timing.InactiveDeferredMs += Math.Max(0, now - timing.InactiveWaitStartedMs);
+                    timing.InactiveWaitStartedMs = 0;
+                }
+                else
+                {
+                    if (timing.ActiveWaitStartedMs > 0)
+                        timing.ActiveQueueWaitMs += Math.Max(0, now - timing.ActiveWaitStartedMs);
+                    timing.ActiveWaitStartedMs = 0;
+                }
+
+                timing.StartedMs = now;
+                timing.StartedPhase = _currentPhase;
+                timing.PriorityAtStart = timing.Priority;
                 _startedOperationCount++;
             }
         }
@@ -291,6 +352,7 @@ internal static class CommunitySettingsPerfProbe
             _timer.Stop();
             _timer.Tick -= OnTick;
             _dispatcher.Hooks.OperationPosted -= OnDispatcherOperationPosted;
+            _dispatcher.Hooks.OperationPriorityChanged -= OnDispatcherOperationPriorityChanged;
             _dispatcher.Hooks.OperationStarted -= OnDispatcherOperationStarted;
             _dispatcher.Hooks.OperationCompleted -= OnDispatcherOperationCompleted;
             _dispatcher.Hooks.OperationAborted -= OnDispatcherOperationAborted;
@@ -313,14 +375,22 @@ internal static class CommunitySettingsPerfProbe
             var sortedLags = _dispatcherLags.OrderBy(value => value).ToArray();
             var lagP95Index = sortedLags.Length == 0 ? 0 : (int)Math.Ceiling(sortedLags.Length * 0.95) - 1;
             var operationSummary = completedOperations
-                .GroupBy(operation => new { operation.Phase, operation.Priority })
+                .GroupBy(operation => new
+                {
+                    operation.PostedPhase,
+                    operation.StartedPhase,
+                    Priority = operation.PriorityAtStart ?? operation.Priority
+                })
                 .Select(group => new
                 {
-                    Phase = group.Key.Phase,
+                    PostedPhase = group.Key.PostedPhase,
+                    StartedPhase = group.Key.StartedPhase,
                     Priority = group.Key.Priority,
                     Count = group.Count(),
                     QueueWaitP95Ms = Percentile(group.Select(operation => operation.QueueWaitMs), 0.95),
                     QueueWaitMaxMs = Math.Round(group.Max(operation => operation.QueueWaitMs), 3),
+                    InactiveDeferredP95Ms = Percentile(group.Select(operation => operation.InactiveDeferredMs), 0.95),
+                    InactiveDeferredMaxMs = Math.Round(group.Max(operation => operation.InactiveDeferredMs), 3),
                     ExecutionP95Ms = Percentile(group.Select(operation => operation.ExecutionMs), 0.95),
                     ExecutionMaxMs = Math.Round(group.Max(operation => operation.ExecutionMs), 3)
                 })
@@ -328,18 +398,20 @@ internal static class CommunitySettingsPerfProbe
                 .ToArray();
 
             foreach (var operation in completedOperations
-                .Where(item => item.QueueWaitMs >= 24 || item.ExecutionMs >= 24)
-                .OrderByDescending(item => Math.Max(item.QueueWaitMs, item.ExecutionMs))
+                .Where(item => item.QueueWaitMs >= 24 || item.InactiveDeferredMs >= 24 || item.ExecutionMs >= 24)
+                .OrderByDescending(item => Math.Max(item.QueueWaitMs, Math.Max(item.InactiveDeferredMs, item.ExecutionMs)))
                 .Take(100))
             {
                 WriteEvent("preloadDispatcherOperationSlow", operation.QueueWaitMs,
-                    operation.Phase + "|" + operation.Priority,
+                    operation.PostedPhase + "->" + operation.StartedPhase + "|" + (operation.PriorityAtStart ?? operation.Priority),
                     new
                     {
                         QueueWaitMs = Math.Round(operation.QueueWaitMs, 3),
+                        InactiveDeferredMs = Math.Round(operation.InactiveDeferredMs, 3),
                         ExecutionMs = Math.Round(operation.ExecutionMs, 3),
-                        Priority = operation.Priority,
-                        Phase = operation.Phase
+                        Priority = operation.PriorityAtStart ?? operation.Priority,
+                        PostedPhase = operation.PostedPhase,
+                        StartedPhase = operation.StartedPhase
                     });
             }
 
