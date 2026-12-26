@@ -101,7 +101,18 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
     $process = $null
 
     try {
-        $process = Start-Process -FilePath $exe -ArgumentList @("--skip-mutex-check", $uri) -WorkingDirectory $runtimeRoot -PassThru
+        $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+        $startInfo.FileName = $exe
+        $startInfo.WorkingDirectory = $runtimeRoot
+        $startInfo.UseShellExecute = $false
+        $startInfo.CreateNoWindow = $false
+        $startInfo.ArgumentList.Add("--skip-mutex-check")
+        $startInfo.ArgumentList.Add($uri)
+        $startInfo.Environment["ICC_SETTINGS_PERF_OUTPUT"] = $eventsPath
+        $startInfo.Environment["ICC_SETTINGS_PERF_PAGE"] = $PageTag
+        $process = [System.Diagnostics.Process]::Start($startInfo)
+        if ($null -eq $process) { throw "Failed to start the $Variant ICC process." }
+
         $deadline = [DateTime]::UtcNow.AddSeconds(120)
         $events = @()
 
