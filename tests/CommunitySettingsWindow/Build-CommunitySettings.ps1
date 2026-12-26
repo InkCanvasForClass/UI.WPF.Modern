@@ -122,7 +122,7 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
         while ([DateTime]::UtcNow -lt $deadline) {
             Start-Sleep -Milliseconds 250
             $events = @(Read-PerfEvents -Path $eventsPath)
-            if ($events.Event -contains "targetPageSettled") { break }
+            if ($events.Event -contains "targetPageSecondRendering") { break }
 
             $process.Refresh()
             if ($process.HasExited) {
@@ -134,14 +134,14 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
             $observed = ($events | ForEach-Object { $_.Event }) -join ", "
             throw "The ICC startup probe did not initialize for $Variant. Events: [$observed]. Runtime: $runtimeRoot"
         }
-        if ($events.Event -notcontains "targetPageSettled") {
+        if ($events.Event -notcontains "targetPageSecondRendering") {
             $observed = ($events | ForEach-Object { $_.Event }) -join ", "
             throw "Timed out waiting for '$PageTag' in $Variant ICC. Events: [$observed]. Runtime: $runtimeRoot"
         }
 
         $times = @{}
         foreach ($event in $events) { $times[$event.Event] = [double]$event.ElapsedMilliseconds }
-        foreach ($name in @("settingsWindowLoaded", "settingsWindowContentRendered", "targetPageLoaded", "targetPageSettled")) {
+        foreach ($name in @("settingsWindowLoaded", "settingsWindowContentRendered", "targetPageLoaded", "targetPageFirstLayoutUpdated", "targetPageFirstRendering", "targetPageSecondRendering")) {
             if (-not $times.ContainsKey($name)) { throw "Probe did not record '$name' for $Variant." }
         }
 
@@ -155,8 +155,11 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
             SettingsWindowLoadedMs = $times["settingsWindowLoaded"]
             SettingsWindowContentRenderedMs = $times["settingsWindowContentRendered"]
             TargetPageLoadedMs = $times["targetPageLoaded"]
-            TargetPageSettledMs = $times["targetPageSettled"]
-            PageLoadAfterWindowMs = [Math]::Round($times["targetPageSettled"] - $times["settingsWindowLoaded"], 3)
+            TargetPageFirstLayoutUpdatedMs = $times["targetPageFirstLayoutUpdated"]
+            TargetPageFirstRenderingMs = $times["targetPageFirstRendering"]
+            TargetPageSecondRenderingMs = $times["targetPageSecondRendering"]
+            PageLoadToSecondRenderingMs = [Math]::Round($times["targetPageSecondRendering"] - $times["targetPageLoaded"], 3)
+            WindowLoadedToSecondRenderingMs = [Math]::Round($times["targetPageSecondRendering"] - $times["settingsWindowLoaded"], 3)
             RuntimeDirectory = $runtimeRoot
             RawEvents = $rawPath
         }
@@ -258,8 +261,11 @@ $metricNames = @(
     "SettingsWindowLoadedMs",
     "SettingsWindowContentRenderedMs",
     "TargetPageLoadedMs",
-    "TargetPageSettledMs",
-    "PageLoadAfterWindowMs"
+    "TargetPageFirstLayoutUpdatedMs",
+    "TargetPageFirstRenderingMs",
+    "TargetPageSecondRenderingMs",
+    "PageLoadToSecondRenderingMs",
+    "WindowLoadedToSecondRenderingMs"
 )
 $summary = @()
 foreach ($variant in @("official", "source")) {
@@ -304,7 +310,7 @@ $report = [pscustomobject]@{
     OfficialPackageVersion = $resolvedOfficialVersion
     TargetPage = $PageTag
     IterationsPerVariant = $Iterations
-    TimingOrigin = "CommunitySettingsPerfProbe module initialization in the InkCanvasForClass process"
+    TimingOrigin = "Probe module initialization; page layout and two CompositionTarget.Rendering callbacks are recorded separately"
     Samples = $samples
     Summary = $summary
     Comparison = $comparison
@@ -322,6 +328,7 @@ $markdown = @(
     "- Page: $PageTag",
     "- Samples per variant: $Iterations",
     "- Each sample launches a fresh ICC process; run order alternates.",
+    "- Dispatcher.ApplicationIdle is not treated as page stability; layout and two rendering callbacks are recorded separately."
     "",
     "| Metric | Official NuGet median | Repository source median | Source delta | Source vs official |",
     "|---|---:|---:|---:|---:|"
