@@ -154,9 +154,9 @@ jobs:
         shell: pwsh
         run: tests/Package/Test-Consumers.ps1 -Package (Get-Item nupkg/*.nupkg).FullName -Version $env:VERSION
 
-  # Compile the actual community/net6 application and SettingsWindow against this checkout's source projects.
+  # Compile the SettingsWindow candidate from community/perf/defer-heavy-settings-pages against this checkout's source projects.
   # The Windows runner validates XAML compilation; displaying the window remains a local interactive test.
-  # Compare the actual community/net6 SettingsWindow against NuGet.org's latest stable package and this source checkout.
+  # Compare the actual community candidate with NuGet.org's latest stable package and this source checkout.
   community-settings-window:
     needs: build
     if: ${{ !cancelled() && needs.build.result == 'success' }}
@@ -185,9 +185,9 @@ jobs:
           }
           dotnet --list-runtimes
 
-      - name: Checkout community net6
+      - name: Checkout community preload candidate
         shell: pwsh
-        run: git clone --depth 1 --branch net6 https://github.com/InkCanvasForClass/community.git community
+        run: git clone --depth 1 --branch perf/defer-heavy-settings-pages https://github.com/InkCanvasForClass/community.git community
 
       - name: Build and benchmark official NuGet versus repository source
         shell: pwsh
