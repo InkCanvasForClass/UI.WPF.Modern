@@ -1,14 +1,15 @@
 <Project>
-  <!-- Imported only for the community main application by the integration-test scripts and CI. -->
-  <ItemGroup Condition="'$(MSBuildProjectName)' == 'InkCanvasForClass'">
+  <!-- The community app and its InkCanvas.Controls project both consume the UI package.
+       Switch both project graphs together so no old fork assembly remains in either benchmark. -->
+  <ItemGroup Condition="('$(MSBuildProjectName)' == 'InkCanvasForClass' or '$(MSBuildProjectName)' == 'InkCanvas.Controls')">
     <PackageReference Remove="InkCanvasForClass.UI.WPF.Modern" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(MSBuildProjectName)' == 'InkCanvasForClass' and '$(UIWPFModernTestMode)' == 'source'">
+  <ItemGroup Condition="('$(MSBuildProjectName)' == 'InkCanvasForClass' or '$(MSBuildProjectName)' == 'InkCanvas.Controls') and '$(UIWPFModernTestMode)' == 'source'">
     <ProjectReference Include="$(UIWPFModernRoot)\source\iNKORE.UI.WPF.Modern.Controls\iNKORE.UI.WPF.Modern.Controls.csproj" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(MSBuildProjectName)' == 'InkCanvasForClass' and '$(UIWPFModernTestMode)' == 'official'">
+  <ItemGroup Condition="('$(MSBuildProjectName)' == 'InkCanvasForClass' or '$(MSBuildProjectName)' == 'InkCanvas.Controls') and '$(UIWPFModernTestMode)' == 'official'">
     <PackageReference Include="iNKORE.UI.WPF.Modern" Version="$(UIWPFModernOfficialVersion)" />
   </ItemGroup>
 
