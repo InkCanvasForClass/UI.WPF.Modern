@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
 using System.Windows;
@@ -23,7 +22,6 @@ internal static class CommunitySettingsPerfProbe
     private static int _pageLoaded;
     private static int _pageSettled;
 
-    [ModuleInitializer]
     internal static void Initialize()
     {
         if (string.IsNullOrWhiteSpace(OutputPath))
