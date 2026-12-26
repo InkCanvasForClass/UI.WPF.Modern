@@ -1,10 +1,10 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Threading;
 
 namespace InkCanvasForClass.CommunitySettingsWindowTest;
@@ -17,14 +17,19 @@ internal static class CommunitySettingsPerfProbe
     private static readonly string TargetPage =
         Environment.GetEnvironmentVariable("ICC_SETTINGS_PERF_PAGE") ?? "HomePage";
 
+    private static int _initialized;
     private static int _windowLoaded;
     private static int _windowRendered;
     private static int _pageLoaded;
     private static int _pageSettled;
 
+    [ModuleInitializer]
+    internal static void ModuleInitialize() => Initialize();
+
     internal static void Initialize()
     {
-        if (string.IsNullOrWhiteSpace(OutputPath))
+        if (Interlocked.Exchange(ref _initialized, 1) != 0 ||
+            string.IsNullOrWhiteSpace(OutputPath))
         {
             return;
         }
@@ -89,7 +94,6 @@ internal static class CommunitySettingsPerfProbe
         }
 
         WriteEvent("targetPageLoaded");
-
         element.Dispatcher.BeginInvoke(
             DispatcherPriority.ApplicationIdle,
             new Action(() =>
