@@ -84,3 +84,6 @@ are an inventory of the resulting resource graph, not per-resource timing.
 
 
 Dispatcher lag attribution labels `preload-wait`, the current page constructor, and `preload-yield` separately; this prevents the initial one-second preload delay from being mistaken for a specific page stall.
+
+
+The `preload-after:<page>` label associates the next Dispatcher heartbeat with the constructor that just completed; it is a correlation signal rather than proof that the constructor alone caused the delay.
