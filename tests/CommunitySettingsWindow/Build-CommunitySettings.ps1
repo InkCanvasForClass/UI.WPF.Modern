@@ -244,6 +244,7 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
                     QueueWaitMs = [double]$_.QueueWaitMs
                     InactiveDeferredMs = [double]$_.InactiveDeferredMs
                     ExecutionMs = [double]$_.ExecutionMs
+                    StartedEventObserved = [bool]$_.StartedEventObserved
                     PostingStack = [string]$_.PostingStack
                     ElapsedMs = [double]$_.ElapsedMilliseconds
                 }
@@ -443,6 +444,7 @@ $report = [pscustomobject]@{
                 StartedPhase = $_.StartedPhase
                 Priority = $_.Priority
                 Count = [int]$_.Count
+                CompletedWithoutStartEventCount = [int]$_.CompletedWithoutStartEventCount
                 QueueWaitP95Ms = [double]$_.QueueWaitP95Ms
                 QueueWaitMaxMs = [double]$_.QueueWaitMaxMs
                 InactiveDeferredP95Ms = [double]$_.InactiveDeferredP95Ms
@@ -465,6 +467,7 @@ $report = [pscustomobject]@{
                 QueueWaitMs = [double]$_.QueueWaitMs
                 InactiveDeferredMs = [double]$_.InactiveDeferredMs
                 ExecutionMs = [double]$_.ExecutionMs
+                StartedEventObserved = [bool]$_.StartedEventObserved
                 PostingStack = [string]$_.PostingStack
             }
         }
