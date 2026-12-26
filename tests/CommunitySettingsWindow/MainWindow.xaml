@@ -79,6 +79,19 @@
                              ToolTip="For example: inkFadeSpeedMultiplier" />
                 </ui:SettingsCard>
 
+                <ui:SettingsCard Header="Performance comparison"
+                                 Description="Run the same production SettingsWindow with the latest official NuGet and this checkout's source build. Each sample starts a fresh ICC process.">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Measured runs" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <TextBox x:Name="IterationsTextBox"
+                                 Width="56"
+                                 Text="3"
+                                 VerticalContentAlignment="Center"
+                                 ToolTip="Number of fresh-process runs per version (1–10)" />
+                        <TextBlock Text="per version" VerticalAlignment="Center" Margin="8,0,0,0" />
+                    </StackPanel>
+                </ui:SettingsCard>
+
                 <ui:SettingsCard Header="Control library preview"
                                  Description="This picker is built from the current UI.WPF.Modern source checkout. The separate ICC window below is built against the same source.">
                     <ui:ColorPicker x:Name="PreviewColorPicker"
@@ -91,14 +104,14 @@
                         Padding="18,10"
                         HorizontalAlignment="Left"
                         FontWeight="SemiBold"
-                        Content="Build community/net6 and open the real SettingsWindow"
+                        Content="Compare official NuGet vs repository source"
                         Click="BuildAndOpen_Click" />
 
                 <TextBlock x:Name="StatusTextBlock"
                            Margin="0,14,0,0"
                            TextWrapping="Wrap"
                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                           Text="Ready. The launcher will build a temporary ICC runtime and open its actual SettingsWindow in a separate process." />
+                           Text="Ready. The launcher builds both variants and records SettingsWindow and selected-page load timings from fresh ICC processes." />
 
                 <TextBlock Margin="0,12,0,0"
                            TextWrapping="Wrap"
