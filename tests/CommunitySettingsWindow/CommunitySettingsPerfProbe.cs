@@ -91,10 +91,17 @@ internal static class CommunitySettingsPerfProbe
         return result;
     }
 
+    private static void SetPreloadAttribution(string value)
+    {
+        lock (PreloadPageLock) _lastPreloadPage = value;
+    }
+
     internal static IDisposable BeginPreloadPageScope(string tag, Type pageType)
     {
-        lock (PreloadPageLock) _lastPreloadPage = tag + "|" + pageType.FullName;
-        return new MeasurementScope("preloadPageCreate", tag + "|" + pageType.FullName);
+        var detail = tag + "|" + pageType.FullName;
+        SetPreloadAttribution(detail);
+        return new MeasurementScope("preloadPageCreate", detail,
+            () => SetPreloadAttribution("preload-yield"));
     }
 
     internal static IDisposable BeginScope(string name, string detail = null)
@@ -104,6 +111,7 @@ internal static class CommunitySettingsPerfProbe
 
     internal static IDisposable BeginPreloadScope()
     {
+        SetPreloadAttribution("preload-wait");
         return new PreloadMeasurementScope();
     }
 
@@ -114,10 +122,13 @@ internal static class CommunitySettingsPerfProbe
         private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
         private int _disposed;
 
-        internal MeasurementScope(string name, string detail)
+        private readonly Action _onDispose;
+
+        internal MeasurementScope(string name, string detail, Action onDispose = null)
         {
             _name = name;
             _detail = detail;
+            _onDispose = onDispose;
             WriteEvent(_name + "Started", detail: _detail);
         }
 
@@ -125,6 +136,7 @@ internal static class CommunitySettingsPerfProbe
         {
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             WriteMeasurement(_name, _stopwatch.Elapsed.TotalMilliseconds, _detail);
+            _onDispose?.Invoke();
         }
     }
 
@@ -167,6 +179,7 @@ internal static class CommunitySettingsPerfProbe
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             _timer.Stop();
             _timer.Tick -= OnTick;
+            SetPreloadAttribution("preload-complete");
             var sorted = _dispatcherLags.OrderBy(value => value).ToArray();
             var p95Index = sorted.Length == 0 ? 0 : (int)Math.Ceiling(sorted.Length * 0.95) - 1;
             WriteMeasurement("preloadAllPagesAsync", _stopwatch.Elapsed.TotalMilliseconds,
