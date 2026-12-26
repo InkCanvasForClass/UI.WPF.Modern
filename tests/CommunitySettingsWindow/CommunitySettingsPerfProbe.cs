@@ -18,6 +18,8 @@ internal static class CommunitySettingsPerfProbe
     private static readonly string OutputPath = Environment.GetEnvironmentVariable("ICC_SETTINGS_PERF_OUTPUT") ?? string.Empty;
     private static readonly string TargetPage = Environment.GetEnvironmentVariable("ICC_SETTINGS_PERF_PAGE") ?? "HomePage";
     private static int _initialized, _windowLoaded, _windowRendered, _pageLoaded, _pageLayoutUpdated, _renderingFrames;
+    private static string _lastPreloadPage = "startup";
+    private static readonly object PreloadPageLock = new object();
 
     [ModuleInitializer]
     internal static void ModuleInitialize() => Initialize();
@@ -37,6 +39,62 @@ internal static class CommunitySettingsPerfProbe
         var stopwatch = Stopwatch.StartNew();
         try { action(); }
         finally { WriteMeasurement(name, stopwatch.Elapsed.TotalMilliseconds); }
+    }
+
+    internal static void MeasureInitializeComponent(object owner, Action action)
+    {
+        var before = CaptureResources(owner as FrameworkElement);
+        var stopwatch = Stopwatch.StartNew();
+        try { action(); }
+        finally
+        {
+            var after = CaptureResources(owner as FrameworkElement);
+            WriteMeasurement("settingsWindowInitializeComponent", stopwatch.Elapsed.TotalMilliseconds,
+                detail: "XAML object construction and resource dictionary inventory",
+                extra: new
+                {
+                    ResourceDictionariesBefore = before.DictionaryCount,
+                    ResourceDictionariesAfter = after.DictionaryCount,
+                    ResourceKeysBefore = before.KeyCount,
+                    ResourceKeysAfter = after.KeyCount,
+                    ImplicitStylesBefore = before.ImplicitStyleCount,
+                    ImplicitStylesAfter = after.ImplicitStyleCount,
+                    MergedDictionariesAfter = after.MergedDictionaryCount,
+                    ResourceSourcesAfter = string.Join(";", after.Sources)
+                });
+        }
+    }
+
+    private sealed class ResourceSnapshot
+    {
+        internal int DictionaryCount, KeyCount, ImplicitStyleCount, MergedDictionaryCount;
+        internal readonly List<string> Sources = new List<string>();
+    }
+
+    private static ResourceSnapshot CaptureResources(FrameworkElement owner)
+    {
+        var result = new ResourceSnapshot();
+        void Visit(ResourceDictionary dictionary)
+        {
+            if (dictionary == null) return;
+            result.DictionaryCount++;
+            result.KeyCount += dictionary.Count;
+            result.MergedDictionaryCount += dictionary.MergedDictionaries.Count;
+            if (!string.IsNullOrWhiteSpace(dictionary.Source?.ToString()))
+                result.Sources.Add(dictionary.Source.ToString());
+            foreach (var key in dictionary.Keys)
+                if (key is Type) result.ImplicitStyleCount++;
+            foreach (var merged in dictionary.MergedDictionaries) Visit(merged);
+        }
+        Visit(Application.Current?.Resources);
+        if (owner != null) Visit(owner.Resources);
+        return result;
+    }
+
+    internal static IDisposable BeginPreloadPageScope(string tag, Type pageType)
+    {
+        lock (PreloadPageLock) _lastPreloadPage = tag + "|" + pageType.FullName;
+        return new MeasurementScope("preloadPageCreate", tag + "|" + pageType.FullName);
     }
 
     internal static IDisposable BeginScope(string name, string detail = null)
@@ -93,7 +151,14 @@ internal static class CommunitySettingsPerfProbe
         private void OnTick(object sender, EventArgs e)
         {
             var now = _heartbeat.Elapsed.TotalMilliseconds;
-            _dispatcherLags.Add(Math.Max(0, now - _nextTickMs));
+            var lag = Math.Max(0, now - _nextTickMs);
+            _dispatcherLags.Add(lag);
+            if (lag >= 24)
+            {
+                string page;
+                lock (PreloadPageLock) page = _lastPreloadPage;
+                WriteEvent("preloadDispatcherLag", lag, page);
+            }
             _nextTickMs = now + 16;
         }
 
