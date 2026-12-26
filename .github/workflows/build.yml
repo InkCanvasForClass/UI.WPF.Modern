@@ -187,7 +187,7 @@ jobs:
 
       - name: Checkout community net6
         shell: pwsh
-        run: git clone --depth 1 --branch perf/defer-heavy-settings-pages https://github.com/InkCanvasForClass/community.git community
+        run: git clone --depth 1 --branch net6 https://github.com/InkCanvasForClass/community.git community
 
       - name: Build and benchmark official NuGet versus repository source
         shell: pwsh
