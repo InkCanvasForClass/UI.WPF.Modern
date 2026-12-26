@@ -12,7 +12,8 @@
     <PackageReference Include="iNKORE.UI.WPF.Modern" Version="$(UIWPFModernOfficialVersion)" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(MSBuildProjectName)' == 'InkCanvasForClass' and '$(UIWPFModernPerfInstrumentation)' == 'true'">
+  <!-- WPF compiles generated *_wpftmp projects; include the probe there as well as in the app project. -->
+  <ItemGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('InkCanvasForClass')) and '$(UIWPFModernPerfInstrumentation)' == 'true'">
     <Compile Include="$(UIWPFModernRoot)\tests\CommunitySettingsWindow\CommunitySettingsPerfProbe.cs"
              Link="CommunitySettingsWindow\CommunitySettingsPerfProbe.cs" />
   </ItemGroup>
