@@ -43,6 +43,8 @@ The benchmark records:
 - `onRootFrameNavigated` — the navigation callback, including NavigationView selection traversal, smooth-scrolling setup, and SettingsCard input-handler binding. The event detail records the `_isNavigating` flag so early-return callbacks are distinguishable from the full post-navigation path.
 - `preloadAllPagesAsync` — end-to-end async duration, including its intentional initial one-second delay, page construction, and dispatcher yields.
 - Preload Dispatcher contention — a 16ms `DispatcherPriority.Input` heartbeat runs during preloading. Average, P95, and maximum heartbeat lateness estimate how long UI-thread work delays input-priority dispatch.
+- `preloadInitialWait` — elapsed time from entering the preload method until the continuation after `Task.Delay(1000)` actually resumes. It includes unrelated `Loaded` callbacks and any Dispatcher queue delay before the continuation can run.
+- Dispatcher operation attribution — `Dispatcher.Hooks` records operation posted, started, and completed timestamps, grouped by priority and the phase in which each operation was posted. Queue wait and execution are measured separately; WPF's public hook event does not expose the operation delegate's method name, so known startup callbacks keep their explicit timing scopes.
 - Existing window/page milestones: `settingsWindowLoaded`, `settingsWindowContentRendered`, `targetPageLoaded`, first `LayoutUpdated`, and first two `CompositionTarget.Rendering` callbacks.
 
 The preload measurement is deliberately awaited before a sample is terminated. Its total duration must not be interpreted as continuous UI-thread blocking: the heartbeat lag metrics distinguish async wall time from dispatcher responsiveness. The heartbeat is a lightweight diagnostic sampler and adds a small, consistent amount of work to both variants.
@@ -83,7 +85,15 @@ dictionary/key/implicit-style counts before and after SettingsWindow XAML loadin
 are an inventory of the resulting resource graph, not per-resource timing.
 
 
-Dispatcher lag attribution labels `preload-wait`, the current page constructor, and `preload-yield` separately; this prevents the initial one-second preload delay from being mistaken for a specific page stall.
+The community preload policy is tiered by expected usage frequency. `HotkeyPage`, `ToolbarPage`,
+`AppearancePage`, `CanvasPage`, `StartupPage`, and `WindowPage` are warmed first. Common
+feature pages are warmed in the second tier, then lower-frequency and heavier pages (including
+plugin marketplace, notification, and about pages) are warmed at a lower cadence. Each page still
+yields to `ApplicationIdle`; lower tiers add longer gaps between batches. `UpdatePage` and
+`AutomationWorkflowPage` remain lazy because their measured constructors were the most expensive;
+first navigation still creates and caches them.
 
-
-The `preload-after:<page>` label associates the next Dispatcher heartbeat with the constructor that just completed; it is a correlation signal rather than proof that the constructor alone caused the delay.
+The `preload-after:<page>` label associates the next Dispatcher heartbeat with the constructor
+that just completed; it is a correlation signal rather than proof that the constructor alone
+caused the delay. Dispatcher operation events add priority-based queue/execution measurements
+without claiming to identify the delegate behind each WPF operation.
