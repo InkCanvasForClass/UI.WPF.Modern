@@ -328,7 +328,7 @@ internal static class CommunitySettingsPerfProbe
                 .ToArray();
 
             foreach (var operation in completedOperations
-                .Where(item => item.QueueWaitMs >= 24 || item.ExecutionMs >= 24))
+                .Where(item => item.QueueWaitMs >= 24 || item.ExecutionMs >= 24)
                 .OrderByDescending(item => Math.Max(item.QueueWaitMs, item.ExecutionMs))
                 .Take(100))
             {
