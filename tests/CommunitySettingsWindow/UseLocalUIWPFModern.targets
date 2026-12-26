@@ -16,5 +16,7 @@
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'InkCanvasForClass' and '$(UIWPFModernPerfInstrumentation)' == 'true'">
     <Compile Include="$(UIWPFModernRoot)\tests\CommunitySettingsWindow\CommunitySettingsPerfProbe.cs"
              Link="CommunitySettingsWindow\CommunitySettingsPerfProbe.cs" />
+    <Compile Include="$(UIWPFModernRoot)\tests\CommunitySettingsWindow\CommunitySettingsPerfAppBootstrap.cs"
+             Link="CommunitySettingsWindow\CommunitySettingsPerfAppBootstrap.cs" />
   </ItemGroup>
 </Project>
