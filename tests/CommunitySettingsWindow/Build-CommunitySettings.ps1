@@ -42,11 +42,13 @@ function Invoke-CommunityBuild([string]$Variant, [string]$Destination) {
         "-p:RestoreLockedMode=false"
     )
 
-    & dotnet @(@("restore", $projectPath) + $properties)
+    $restoreArguments = @("restore", $projectPath) + $properties
+    & dotnet $restoreArguments
     if ($LASTEXITCODE -ne 0) { throw "Restore for '$Variant' failed: $LASTEXITCODE" }
 
     Write-Step "Build production community/net6 with $Variant UI.WPF.Modern"
-    & msbuild @(@($projectPath, "/m", "/p:Configuration=Debug", "/p:Platform=AnyCPU", "/p:Restore=false", "/verbosity:minimal") + $properties)
+    $buildArguments = @($projectPath, "/m", "/p:Configuration=Debug", "/p:Platform=AnyCPU", "/p:Restore=false", "/verbosity:minimal") + $properties
+    & msbuild $buildArguments
     if ($LASTEXITCODE -ne 0) { throw "Build for '$Variant' failed: $LASTEXITCODE" }
 
     $exe = Join-Path $CommunityRoot "Ink Canvas\bin\Debug\AnyCPU\net6.0-windows10.0.19041.0\InkCanvasForClass.exe"
