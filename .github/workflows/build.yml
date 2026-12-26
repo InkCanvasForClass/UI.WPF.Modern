@@ -169,7 +169,18 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: |
+            6.0.x
+            8.0.x
+
+      - name: Install .NET 6 Windows Desktop Runtime
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP "dotnet-install.ps1"
+          Invoke-WebRequest "https://dot.net/v1/dotnet-install.ps1" -OutFile $installer
+          & $installer -Runtime windowsdesktop -Version 6.0.36 -InstallDir $env:DOTNET_ROOT -NoPath
+          if ($LASTEXITCODE -ne 0) { throw "Failed to install .NET 6 Windows Desktop Runtime." }
+          dotnet --list-runtimes
 
       - name: Checkout community net6
         shell: pwsh
