@@ -108,7 +108,15 @@ internal static class CommunitySettingsPerfProbe
 
     internal static IDisposable BeginScope(string name, string detail = null)
     {
-        return new MeasurementScope(name, detail);
+        Action restorePhase = null;
+        var activePreload = _activePreloadScope;
+        if (activePreload != null && name != null &&
+            name.StartsWith("startup", StringComparison.Ordinal))
+        {
+            restorePhase = activePreload.EnterPhase("startup:" + name);
+        }
+
+        return new MeasurementScope(name, detail, restorePhase);
     }
 
     internal static IDisposable BeginPreloadScope()
@@ -223,6 +231,18 @@ internal static class CommunitySettingsPerfProbe
         internal void SetPhase(string phase)
         {
             lock (_operationLock) _currentPhase = phase ?? "unknown";
+        }
+
+        internal Action EnterPhase(string phase)
+        {
+            string previous;
+            lock (_operationLock)
+            {
+                previous = _currentPhase;
+                _currentPhase = phase ?? "unknown";
+            }
+
+            return () => SetPhase(previous);
         }
 
         internal void MarkWaitCompleted()
