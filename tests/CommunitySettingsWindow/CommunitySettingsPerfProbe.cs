@@ -86,7 +86,7 @@ internal static class CommunitySettingsPerfProbe
                 if (key is Type) result.ImplicitStyleCount++;
             foreach (var merged in dictionary.MergedDictionaries) Visit(merged);
         }
-        Visit(Application.Current?.Resources);
+        Visit(System.Windows.Application.Current?.Resources);
         if (owner != null) Visit(owner.Resources);
         return result;
     }
