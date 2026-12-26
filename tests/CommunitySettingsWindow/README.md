@@ -44,7 +44,7 @@ The benchmark records:
 - `preloadAllPagesAsync` — end-to-end async duration, including its intentional initial one-second delay, page construction, and dispatcher yields.
 - Preload Dispatcher contention — a 16ms `DispatcherPriority.Input` heartbeat runs during preloading. Average, P95, and maximum heartbeat lateness estimate how long UI-thread work delays input-priority dispatch.
 - `preloadInitialWait` — elapsed time from entering the preload method until the continuation after `Task.Delay(1000)` actually resumes. It includes unrelated `Loaded` callbacks and any Dispatcher queue delay before the continuation can run.
-- Dispatcher operation attribution — `Dispatcher.Hooks` records operation posted, started, and completed timestamps, grouped by priority and the phase in which each operation was posted. Queue wait and execution are measured separately; WPF's public hook event does not expose the operation delegate's method name, so known startup callbacks keep their explicit timing scopes.
+- Dispatcher operation attribution — `Dispatcher.Hooks` records operation posted, priority-changed, started, completed, and aborted timestamps. Active queue wait is measured only while an operation has an eligible priority; time held at `DispatcherPriority.Inactive` is reported separately as `InactiveDeferredMs`. Execution is measured from operation start to completion. Posted and started phases are both retained, because a callback can be queued during `preload-wait` and only begin after the delay continuation. WPF's public hook event does not expose the operation delegate's method name, so known startup callbacks keep their explicit timing scopes.
 - Existing window/page milestones: `settingsWindowLoaded`, `settingsWindowContentRendered`, `targetPageLoaded`, first `LayoutUpdated`, and first two `CompositionTarget.Rendering` callbacks.
 
 The preload measurement is deliberately awaited before a sample is terminated. Its total duration must not be interpreted as continuous UI-thread blocking: the heartbeat lag metrics distinguish async wall time from dispatcher responsiveness. The heartbeat is a lightweight diagnostic sampler and adds a small, consistent amount of work to both variants.
@@ -97,3 +97,6 @@ The `preload-after:<page>` label associates the next Dispatcher heartbeat with t
 that just completed; it is a correlation signal rather than proof that the constructor alone
 caused the delay. Dispatcher operation events add priority-based queue/execution measurements
 without claiming to identify the delegate behind each WPF operation.
+
+
+Dispatcher operation summaries accumulate only eligible-priority queue wait. `OperationPriorityChanged` splits active queue intervals from time held at `DispatcherPriority.Inactive` (`InactiveDeferredMs`). Execution is `OperationStarted` to `OperationCompleted`. Both posted and started phases are recorded so operations queued during the initial delay but resumed afterwards are not misclassified.
