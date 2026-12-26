@@ -244,6 +244,7 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
                     QueueWaitMs = [double]$_.QueueWaitMs
                     InactiveDeferredMs = [double]$_.InactiveDeferredMs
                     ExecutionMs = [double]$_.ExecutionMs
+                    PostingStack = [string]$_.PostingStack
                     ElapsedMs = [double]$_.ElapsedMilliseconds
                 }
             })
