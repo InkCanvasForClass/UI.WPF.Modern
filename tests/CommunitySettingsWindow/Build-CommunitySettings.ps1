@@ -235,15 +235,32 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
                 [pscustomobject]@{ Page = $_.Detail; LagMs = [double]$_.DurationMilliseconds; ElapsedMs = [double]$_.ElapsedMilliseconds }
             })
             PreloadInitialWaitMs = [double](($events | Where-Object Event -eq "preloadInitialWaitCompleted" | Select-Object -First 1).DurationMilliseconds)
+            PreloadDispatcherOperationCounts = [pscustomobject]@{
+                Posted = [int]$preloadMeasurement.DispatcherOperationsPosted
+                Started = [int]$preloadMeasurement.DispatcherOperationsStarted
+                StartedWithoutPost = [int]$preloadMeasurement.DispatcherOperationsStartedWithoutPostEvent
+                Completed = [int]$preloadMeasurement.DispatcherOperationsCompleted
+                CompletedWithoutPost = [int]$preloadMeasurement.DispatcherOperationsCompletedWithoutPostEvent
+                CompletedWithoutStart = [int]$preloadMeasurement.DispatcherOperationsCompletedWithoutStartEvent
+                Aborted = [int]$preloadMeasurement.DispatcherOperationsAborted
+                PendingAtEnd = [int]$preloadMeasurement.DispatcherOperationsPendingAtEnd
+            }
             PreloadDispatcherOperationSummary = @($preloadMeasurement.DispatcherOperationSummary)
-            PreloadDispatcherSlowOperations = @($events | Where-Object Event -eq "preloadDispatcherOperationSlow" | ForEach-Object {
+            PreloadDispatcherSlowOperations = @($events | Where-Object {
+                $_.Event -eq "preloadDispatcherOperationSlow" -or
+                $_.Event -eq "preloadDispatcherOperationCompletedWithoutStart"
+            } | ForEach-Object {
+                $isSlow = $_.Event -eq "preloadDispatcherOperationSlow"
                 [pscustomobject]@{
+                    Event = [string]$_.Event
+                    OperationId = [int]$_.OperationId
+                    OperationStatus = if ($isSlow) { [string]$_.OperationStatus } else { "CompletedWithoutStartEvent" }
                     PostedPhase = [string]$_.PostedPhase
                     StartedPhase = [string]$_.StartedPhase
                     Priority = [string]$_.Priority
-                    QueueWaitMs = [double]$_.QueueWaitMs
-                    InactiveDeferredMs = [double]$_.InactiveDeferredMs
-                    ExecutionMs = [double]$_.ExecutionMs
+                    QueueWaitMs = if ($null -ne $_.QueueWaitMs) { [double]$_.QueueWaitMs } else { 0.0 }
+                    InactiveDeferredMs = if ($null -ne $_.InactiveDeferredMs) { [double]$_.InactiveDeferredMs } else { 0.0 }
+                    ExecutionMs = if ($null -ne $_.ExecutionMs) { [double]$_.ExecutionMs } else { 0.0 }
                     StartedEventObserved = [bool]$_.StartedEventObserved
                     PostingStack = [string]$_.PostingStack
                     ElapsedMs = [double]$_.ElapsedMilliseconds
@@ -454,6 +471,20 @@ $report = [pscustomobject]@{
             }
         }
     })
+    PreloadDispatcherOperationCounts = @($samples | ForEach-Object {
+        [pscustomobject]@{
+            Variant = $_.Variant
+            Iteration = $_.Iteration
+            Posted = [int]$_.PreloadDispatcherOperationCounts.Posted
+            Started = [int]$_.PreloadDispatcherOperationCounts.Started
+            StartedWithoutPost = [int]$_.PreloadDispatcherOperationCounts.StartedWithoutPost
+            Completed = [int]$_.PreloadDispatcherOperationCounts.Completed
+            CompletedWithoutPost = [int]$_.PreloadDispatcherOperationCounts.CompletedWithoutPost
+            CompletedWithoutStart = [int]$_.PreloadDispatcherOperationCounts.CompletedWithoutStart
+            Aborted = [int]$_.PreloadDispatcherOperationCounts.Aborted
+            PendingAtEnd = [int]$_.PreloadDispatcherOperationCounts.PendingAtEnd
+        }
+    })
     PreloadDispatcherSlowOperations = @($samples | ForEach-Object {
         $variant = $_.Variant
         $iteration = $_.Iteration
@@ -461,6 +492,9 @@ $report = [pscustomobject]@{
             [pscustomobject]@{
                 Variant = $variant
                 Iteration = $iteration
+                Event = $_.Event
+                OperationId = [int]$_.OperationId
+                OperationStatus = [string]$_.OperationStatus
                 PostedPhase = $_.PostedPhase
                 StartedPhase = $_.StartedPhase
                 Priority = $_.Priority
@@ -530,6 +564,16 @@ $markdown += @(
 )
 foreach ($item in $report.PreloadDispatcherOperationSummary) {
     $markdown += "| $($item.Variant) | $($item.PostedPhase) | $($item.StartedPhase) | $($item.Priority) | $($item.Count) | $($item.CompletedWithoutStartEventCount) | $($item.QueueWaitP95Ms)/$($item.QueueWaitMaxMs) ms | $($item.InactiveDeferredP95Ms)/$($item.InactiveDeferredMaxMs) ms | $($item.ExecutionP95Ms)/$($item.ExecutionMaxMs) ms |"
+}
+$markdown += @(
+    "",
+    "## Dispatcher hook event accounting",
+    "",
+    "| Variant | Sample | Posted | Started | Started without post | Completed | Completed without post | Completed without start | Aborted | Pending |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
+)
+foreach ($item in $report.PreloadDispatcherOperationCounts) {
+    $markdown += "| $($item.Variant) | $($item.Iteration) | $($item.Posted) | $($item.Started) | $($item.StartedWithoutPost) | $($item.Completed) | $($item.CompletedWithoutPost) | $($item.CompletedWithoutStart) | $($item.Aborted) | $($item.PendingAtEnd) |"
 }
 $markdown += @(
     "",
