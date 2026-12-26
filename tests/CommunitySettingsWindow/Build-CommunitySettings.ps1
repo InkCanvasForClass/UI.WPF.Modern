@@ -72,10 +72,15 @@ function Install-SettingsWindowInstrumentation {
     $source = [System.IO.File]::ReadAllText($script:settingsWindowSourcePath).Replace(([string][char]13 + [char]10), [string][char]10)
     $nl = [string][char]10
     $replacements = @(
-        @{ Old = "            InitializeComponent();"; New = '            global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.Measure("settingsWindowInitializeComponent", InitializeComponent);' },
-        @{ Old = "        public void NavigateToPage(string pageTag, Ink_Canvas.Plugins.PluginInfo pluginInfo = null)" + $nl + "        {"; New = "        public void NavigateToPage(string pageTag, Ink_Canvas.Plugins.PluginInfo pluginInfo = null)" + $nl + "        {" + $nl + '            using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("navigateToPage", pageTag);' },
+        @{ Old = "            InitializeComponent();"; New = '            global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.MeasureInitializeComponent(this, InitializeComponent);' },
+        @{ Old = "        public void NavigateToPage(string pageTag, Ink_Canvas.Plugins.PluginInfo pluginInfo = null)" + $nl + "        {"; New = "        public void NavigateToPage(string pageTag, Ink_Canvas.Plugins.PluginInfo pluginInfo = null)" + $nl + "        {" + $nl + '            using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("navigateToPage", pageTag);
+            // Split the cold page construction from Frame.Navigate to identify which stage dominates.
+' },
+        @{ Old = "                    cachedPage = Activator.CreateInstance(pageType);"; New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("navigatePageCreate", pageTag))' + $nl + "                    {" + $nl + "                        cachedPage = Activator.CreateInstance(pageType);" + $nl + "                    }" },
         @{ Old = "        private void OnRootFrameNavigated(object sender, NavigationEventArgs e)" + $nl + "        {"; New = "        private void OnRootFrameNavigated(object sender, NavigationEventArgs e)" + $nl + "        {" + $nl + '            using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("onRootFrameNavigated", (e.Content?.GetType().Name ?? "unknown") + "|isNavigating=" + _isNavigating);' },
+        @{ Old = "                rootFrame.Navigate(cachedPage);"; New = '                using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("navigateFrame", pageTag))' + $nl + "                {" + $nl + "                    rootFrame.Navigate(cachedPage);" + $nl + "                }" },
         @{ Old = "        private async System.Threading.Tasks.Task PreloadAllPagesAsync()" + $nl + "        {"; New = "        private async System.Threading.Tasks.Task PreloadAllPagesAsync()" + $nl + "        {" + $nl + '            using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginPreloadScope();' }
+        @{ Old = "                            var page = Activator.CreateInstance(type);" + $nl + "                            _pages[tag] = page;"; New = '                            using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginPreloadPageScope(tag, type))' + $nl + "                            {" + $nl + "                                var page = Activator.CreateInstance(type);" + $nl + "                                _pages[tag] = page;" + $nl + "                            }" },
     )
     foreach ($replacement in $replacements) {
         if (-not $source.Contains($replacement.Old)) { throw "Instrumentation anchor not found: $($replacement.Old.Split([char]10)[0])" }
@@ -202,6 +207,13 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
             PreloadDispatcherLagAverageMs = [double]$preloadMeasurement.DispatcherLagAverageMs
             PreloadDispatcherLagP95Ms = [double]$preloadMeasurement.DispatcherLagP95Ms
             PreloadDispatcherLagMaxMs = [double]$preloadMeasurement.DispatcherLagMaxMs
+            PreloadPageTimings = @($events | Where-Object Event -eq "preloadPageCreateCompleted" | ForEach-Object {
+                $parts = ([string]$_.Detail).Split("|", 2)
+                [pscustomobject]@{ Tag = $parts[0]; Type = if ($parts.Count -gt 1) { $parts[1] } else { "" }; DurationMs = [double]$_.DurationMilliseconds }
+            })
+            PreloadDispatcherLagEvents = @($events | Where-Object Event -eq "preloadDispatcherLag" | ForEach-Object {
+                [pscustomobject]@{ Page = $_.Detail; LagMs = [double]$_.DurationMilliseconds; ElapsedMs = [double]$_.ElapsedMilliseconds }
+            })
             RuntimeDirectory = $runtimeRoot
             RawEvents = $rawPath
         }
@@ -364,6 +376,21 @@ $report = [pscustomobject]@{
     IterationsPerVariant = $Iterations
     TimingOrigin = "Probe module initialization; temporary source scopes measure SettingsWindow methods; preload Dispatcher heartbeat samples at Input priority every 16ms"
     Samples = $samples
+    PreloadPageSummary = @(
+        $samples | ForEach-Object { $_.PreloadPageTimings } |
+        Group-Object Tag | ForEach-Object {
+            $durations = @($_.Group | ForEach-Object { [double]$_.DurationMs })
+            [pscustomobject]@{
+                Tag = $_.Name
+                Type = ($_.Group | Select-Object -First 1).Type
+                SampleCount = $durations.Count
+                MedianMs = Get-Median -Values $durations
+                MeanMs = if ($durations.Count) { [Math]::Round(($durations | Measure-Object -Average).Average, 3) } else { 0 }
+                MaxMs = if ($durations.Count) { [Math]::Round(($durations | Measure-Object -Maximum).Maximum, 3) } else { 0 }
+            }
+        } | Sort-Object MedianMs -Descending
+    )
+    PreloadDispatcherLagEvents = @($samples | ForEach-Object { $_.PreloadDispatcherLagEvents })
     Summary = $summary
     Comparison = $comparison
 }
