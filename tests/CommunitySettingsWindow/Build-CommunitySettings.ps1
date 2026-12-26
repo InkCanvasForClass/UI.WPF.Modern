@@ -122,7 +122,7 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
         while ([DateTime]::UtcNow -lt $deadline) {
             Start-Sleep -Milliseconds 250
             $events = @(Read-PerfEvents -Path $eventsPath)
-            if ($events.Event -contains "targetPageSecondRendering") { break }
+            if (($events.Event -contains "targetPageSecondRendering") -and ($events.Event -contains "settingsWindowContentRendered")) { break }
 
             $process.Refresh()
             if ($process.HasExited) {
