@@ -59,7 +59,7 @@ internal static class CommunitySettingsPerfProbe
         if (sender is FrameworkElement element) element.LayoutUpdated -= OnTargetPageLayoutUpdated;
     }
 
-    private static void OnRendering(object? sender, EventArgs e)
+    private static void OnRendering(object sender, EventArgs e)
     {
         var frame = Interlocked.Increment(ref _renderingFrames);
         if (frame == 1) WriteEvent("targetPageFirstRendering");
