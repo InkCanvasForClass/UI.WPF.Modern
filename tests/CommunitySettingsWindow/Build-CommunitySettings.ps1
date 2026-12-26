@@ -157,9 +157,8 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
             TargetPageLoadedMs = $times["targetPageLoaded"]
             TargetPageFirstLayoutUpdatedMs = $times["targetPageFirstLayoutUpdated"]
             TargetPageFirstRenderingMs = $times["targetPageFirstRendering"]
-            TargetPageSecondRenderingMs = $times["targetPageSecondRendering"]
-            PageLoadToSecondRenderingMs = [Math]::Round($times["targetPageSecondRendering"] - $times["targetPageLoaded"], 3)
-            WindowLoadedToSecondRenderingMs = [Math]::Round($times["targetPageSecondRendering"] - $times["settingsWindowLoaded"], 3)
+            PageLoadedToFirstLayoutMs = [Math]::Round($times["targetPageFirstLayoutUpdated"] - $times["targetPageLoaded"], 3)
+            PageLoadedToFirstRenderingMs = [Math]::Round($times["targetPageFirstRendering"] - $times["targetPageLoaded"], 3)
             RuntimeDirectory = $runtimeRoot
             RawEvents = $rawPath
         }
@@ -263,9 +262,8 @@ $metricNames = @(
     "TargetPageLoadedMs",
     "TargetPageFirstLayoutUpdatedMs",
     "TargetPageFirstRenderingMs",
-    "TargetPageSecondRenderingMs",
-    "PageLoadToSecondRenderingMs",
-    "WindowLoadedToSecondRenderingMs"
+    "PageLoadedToFirstLayoutMs",
+    "PageLoadedToFirstRenderingMs"
 )
 $summary = @()
 foreach ($variant in @("official", "source")) {
@@ -328,7 +326,8 @@ $markdown = @(
     "- Page: $PageTag",
     "- Samples per variant: $Iterations",
     "- Each sample launches a fresh ICC process; run order alternates.",
-    "- Dispatcher.ApplicationIdle is not treated as page stability; layout and two rendering callbacks are recorded separately."
+    "- PageLoadedToFirstLayoutMs and PageLoadedToFirstRenderingMs include the page instance Loaded handler (settings population).",
+    "- Window ContentRendered is a separate window-level milestone and may occur before or after target-page navigation.",
     "",
     "| Metric | Official NuGet median | Repository source median | Source delta | Source vs official |",
     "|---|---:|---:|---:|---:|"
