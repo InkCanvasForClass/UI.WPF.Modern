@@ -167,6 +167,7 @@ internal static class CommunitySettingsPerfProbe
             internal double InactiveWaitStartedMs;
             internal double ActiveQueueWaitMs;
             internal double InactiveDeferredMs;
+            internal string PostingStack;
 
             // Inactive is an explicit deferral, not time spent waiting in an eligible queue.
             // Keep it separate so a later priority promotion does not inflate dispatcher lag.
@@ -184,6 +185,8 @@ internal static class CommunitySettingsPerfProbe
         private readonly List<DispatcherOperationTiming> _completedOperations =
             new List<DispatcherOperationTiming>();
         private readonly object _operationLock = new object();
+        private readonly Dictionary<string, int> _postingStackSamplesByPriority = new Dictionary<string, int>();
+        private const int MaxPostingStackSamplesPerPriority = 64;
         private double _nextTickMs = 16;
         private double _initialWaitMs;
         private string _currentPhase = "preload-wait";
@@ -233,15 +236,33 @@ internal static class CommunitySettingsPerfProbe
             {
                 var postedMs = _heartbeat.Elapsed.TotalMilliseconds;
                 var priority = operation.Priority.ToString();
-                _pendingOperations[operation] = new DispatcherOperationTiming
+                var postedPhase = _currentPhase;
+                var timing = new DispatcherOperationTiming
                 {
-                    PostedPhase = _currentPhase,
+                    PostedPhase = postedPhase,
                     InitialPriority = priority,
                     Priority = priority,
                     PostedMs = postedMs,
                     ActiveWaitStartedMs = priority == "Inactive" ? 0 : postedMs,
                     InactiveWaitStartedMs = priority == "Inactive" ? postedMs : 0
                 };
+
+                // DispatcherHookEventArgs exposes the operation and priority, but not its delegate.
+                // Capture a bounded posting stack for selected higher-priority work during the
+                // initial wait so slow operations can be traced back to their scheduling call site.
+                if ((postedPhase == "preload-wait" || postedPhase == "preload-after-initial-wait") &&
+                    priority != "Inactive" && priority != "Render" &&
+                    priority != "ContextIdle" && priority != "ApplicationIdle")
+                {
+                    _postingStackSamplesByPriority.TryGetValue(priority, out var stackSamples);
+                    if (stackSamples < MaxPostingStackSamplesPerPriority)
+                    {
+                        timing.PostingStack = new StackTrace(2, false).ToString();
+                        _postingStackSamplesByPriority[priority] = stackSamples + 1;
+                    }
+                }
+
+                _pendingOperations[operation] = timing;
                 _postedOperationCount++;
             }
         }
@@ -411,7 +432,8 @@ internal static class CommunitySettingsPerfProbe
                         ExecutionMs = Math.Round(operation.ExecutionMs, 3),
                         Priority = operation.PriorityAtStart ?? operation.Priority,
                         PostedPhase = operation.PostedPhase,
-                        StartedPhase = operation.StartedPhase
+                        StartedPhase = operation.StartedPhase,
+                        PostingStack = operation.PostingStack
                     });
             }
 
