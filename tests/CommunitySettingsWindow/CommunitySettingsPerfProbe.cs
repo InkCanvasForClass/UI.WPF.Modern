@@ -20,6 +20,7 @@ internal static class CommunitySettingsPerfProbe
     private static int _initialized, _windowLoaded, _windowRendered, _pageLoaded, _pageLayoutUpdated, _renderingFrames;
     private static string _lastPreloadPage = "startup";
     private static readonly object PreloadPageLock = new object();
+    private static PreloadMeasurementScope _activePreloadScope;
 
     [ModuleInitializer]
     internal static void ModuleInitialize() => Initialize();
@@ -94,6 +95,7 @@ internal static class CommunitySettingsPerfProbe
     private static void SetPreloadAttribution(string value)
     {
         lock (PreloadPageLock) _lastPreloadPage = value;
+        _activePreloadScope?.SetPhase(value);
     }
 
     internal static IDisposable BeginPreloadPageScope(string tag, Type pageType)
@@ -112,7 +114,16 @@ internal static class CommunitySettingsPerfProbe
     internal static IDisposable BeginPreloadScope()
     {
         SetPreloadAttribution("preload-wait");
-        return new PreloadMeasurementScope();
+        var scope = new PreloadMeasurementScope();
+        _activePreloadScope = scope;
+        return scope;
+    }
+
+    // Injected immediately after the production one-second delay. The interval includes
+    // Loaded callbacks and the Dispatcher queue time before this continuation can resume.
+    internal static void MarkPreloadWaitCompleted()
+    {
+        _activePreloadScope?.MarkWaitCompleted();
     }
 
     private sealed class MeasurementScope : IDisposable
@@ -142,22 +153,99 @@ internal static class CommunitySettingsPerfProbe
 
     private sealed class PreloadMeasurementScope : IDisposable
     {
+        private sealed class DispatcherOperationTiming
+        {
+            internal string Phase;
+            internal string Priority;
+            internal double PostedMs;
+            internal double StartedMs;
+            internal double CompletedMs;
+
+            internal double QueueWaitMs => Math.Max(0, StartedMs - PostedMs);
+            internal double ExecutionMs => Math.Max(0, CompletedMs - StartedMs);
+        }
+
         private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
         private readonly Stopwatch _heartbeat = Stopwatch.StartNew();
         private readonly List<double> _dispatcherLags = new List<double>();
         private readonly DispatcherTimer _timer;
+        private readonly Dispatcher _dispatcher;
+        private readonly Dictionary<DispatcherOperation, DispatcherOperationTiming> _pendingOperations =
+            new Dictionary<DispatcherOperation, DispatcherOperationTiming>();
+        private readonly List<DispatcherOperationTiming> _completedOperations =
+            new List<DispatcherOperationTiming>();
         private double _nextTickMs = 16;
+        private double _initialWaitMs;
+        private string _currentPhase = "preload-wait";
+        private int _postedOperationCount;
+        private int _startedOperationCount;
+        private int _abortedOperationCount;
+        private int _waitCompleted;
         private int _disposed;
 
         internal PreloadMeasurementScope()
         {
             WriteEvent("preloadAllPagesAsyncStarted");
+            _dispatcher = Dispatcher.CurrentDispatcher;
+            _dispatcher.Hooks.OperationPosted += OnDispatcherOperationPosted;
+            _dispatcher.Hooks.OperationStarted += OnDispatcherOperationStarted;
+            _dispatcher.Hooks.OperationCompleted += OnDispatcherOperationCompleted;
+            _dispatcher.Hooks.OperationAborted += OnDispatcherOperationAborted;
+
             _timer = new DispatcherTimer(DispatcherPriority.Input)
             {
                 Interval = TimeSpan.FromMilliseconds(16)
             };
             _timer.Tick += OnTick;
             _timer.Start();
+        }
+
+        internal void SetPhase(string phase)
+        {
+            _currentPhase = phase ?? "unknown";
+        }
+
+        internal void MarkWaitCompleted()
+        {
+            if (Interlocked.Exchange(ref _waitCompleted, 1) != 0) return;
+            _initialWaitMs = _stopwatch.Elapsed.TotalMilliseconds;
+            WriteMeasurement("preloadInitialWait", _initialWaitMs,
+                detail: "From PreloadAllPagesAsync entry until the Task.Delay(1000) continuation resumed");
+            SetPreloadAttribution("preload-after-initial-wait");
+        }
+
+        private void OnDispatcherOperationPosted(object sender, DispatcherHookEventArgs e)
+        {
+            var operation = e.Operation;
+            if (operation == null) return;
+            _pendingOperations[operation] = new DispatcherOperationTiming
+            {
+                Phase = _currentPhase,
+                Priority = operation.Priority.ToString(),
+                PostedMs = _heartbeat.Elapsed.TotalMilliseconds
+            };
+            _postedOperationCount++;
+        }
+
+        private void OnDispatcherOperationStarted(object sender, DispatcherHookEventArgs e)
+        {
+            if (e.Operation == null || !_pendingOperations.TryGetValue(e.Operation, out var timing)) return;
+            timing.StartedMs = _heartbeat.Elapsed.TotalMilliseconds;
+            _startedOperationCount++;
+        }
+
+        private void OnDispatcherOperationCompleted(object sender, DispatcherHookEventArgs e)
+        {
+            if (e.Operation == null || !_pendingOperations.TryGetValue(e.Operation, out var timing)) return;
+            timing.CompletedMs = _heartbeat.Elapsed.TotalMilliseconds;
+            _pendingOperations.Remove(e.Operation);
+            _completedOperations.Add(timing);
+        }
+
+        private void OnDispatcherOperationAborted(object sender, DispatcherHookEventArgs e)
+        {
+            if (e.Operation == null) return;
+            if (_pendingOperations.Remove(e.Operation)) _abortedOperationCount++;
         }
 
         private void OnTick(object sender, EventArgs e)
@@ -174,23 +262,75 @@ internal static class CommunitySettingsPerfProbe
             _nextTickMs = now + 16;
         }
 
+        private static double Percentile(IEnumerable<double> values, double percentile)
+        {
+            var sorted = values.OrderBy(value => value).ToArray();
+            if (sorted.Length == 0) return 0;
+            var index = Math.Max(0, (int)Math.Ceiling(sorted.Length * percentile) - 1);
+            return Math.Round(sorted[index], 3);
+        }
+
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             _timer.Stop();
             _timer.Tick -= OnTick;
+            _dispatcher.Hooks.OperationPosted -= OnDispatcherOperationPosted;
+            _dispatcher.Hooks.OperationStarted -= OnDispatcherOperationStarted;
+            _dispatcher.Hooks.OperationCompleted -= OnDispatcherOperationCompleted;
+            _dispatcher.Hooks.OperationAborted -= OnDispatcherOperationAborted;
             SetPreloadAttribution("preload-complete");
-            var sorted = _dispatcherLags.OrderBy(value => value).ToArray();
-            var p95Index = sorted.Length == 0 ? 0 : (int)Math.Ceiling(sorted.Length * 0.95) - 1;
+
+            var sortedLags = _dispatcherLags.OrderBy(value => value).ToArray();
+            var lagP95Index = sortedLags.Length == 0 ? 0 : (int)Math.Ceiling(sortedLags.Length * 0.95) - 1;
+            var operationSummary = _completedOperations
+                .GroupBy(operation => new { operation.Phase, operation.Priority })
+                .Select(group => new
+                {
+                    Phase = group.Key.Phase,
+                    Priority = group.Key.Priority,
+                    Count = group.Count(),
+                    QueueWaitP95Ms = Percentile(group.Select(operation => operation.QueueWaitMs), 0.95),
+                    QueueWaitMaxMs = Math.Round(group.Max(operation => operation.QueueWaitMs), 3),
+                    ExecutionP95Ms = Percentile(group.Select(operation => operation.ExecutionMs), 0.95),
+                    ExecutionMaxMs = Math.Round(group.Max(operation => operation.ExecutionMs), 3)
+                })
+                .OrderByDescending(item => item.QueueWaitMaxMs)
+                .ToArray();
+
+            foreach (var operation in _completedOperations
+                .Where(item => item.QueueWaitMs >= 24 || item.ExecutionMs >= 24)
+                .OrderByDescending(item => Math.Max(item.QueueWaitMs, item.ExecutionMs))
+                .Take(100))
+            {
+                WriteEvent("preloadDispatcherOperationSlow", operation.QueueWaitMs,
+                    operation.Phase + "|" + operation.Priority,
+                    new
+                    {
+                        QueueWaitMs = Math.Round(operation.QueueWaitMs, 3),
+                        ExecutionMs = Math.Round(operation.ExecutionMs, 3),
+                        Priority = operation.Priority,
+                        Phase = operation.Phase
+                    });
+            }
+
             WriteMeasurement("preloadAllPagesAsync", _stopwatch.Elapsed.TotalMilliseconds,
-                detail: "Dispatcher Input-priority 16ms heartbeat",
+                detail: "Input-priority heartbeat plus Dispatcher.Hooks operation queue/execution timings",
                 extra: new
                 {
-                    DispatcherHeartbeatCount = sorted.Length,
-                    DispatcherLagAverageMs = sorted.Length == 0 ? 0 : Math.Round(sorted.Average(), 3),
-                    DispatcherLagP95Ms = sorted.Length == 0 ? 0 : Math.Round(sorted[p95Index], 3),
-                    DispatcherLagMaxMs = sorted.Length == 0 ? 0 : Math.Round(sorted[sorted.Length - 1], 3)
+                    DispatcherHeartbeatCount = sortedLags.Length,
+                    DispatcherLagAverageMs = sortedLags.Length == 0 ? 0 : Math.Round(sortedLags.Average(), 3),
+                    DispatcherLagP95Ms = sortedLags.Length == 0 ? 0 : Math.Round(sortedLags[lagP95Index], 3),
+                    DispatcherLagMaxMs = sortedLags.Length == 0 ? 0 : Math.Round(sortedLags[sortedLags.Length - 1], 3),
+                    PreloadInitialWaitMs = Math.Round(_initialWaitMs, 3),
+                    DispatcherOperationsPosted = _postedOperationCount,
+                    DispatcherOperationsStarted = _startedOperationCount,
+                    DispatcherOperationsCompleted = _completedOperations.Count,
+                    DispatcherOperationsAborted = _abortedOperationCount,
+                    DispatcherOperationsPendingAtEnd = _pendingOperations.Count,
+                    DispatcherOperationSummary = operationSummary
                 });
+            _activePreloadScope = null;
         }
     }
 
