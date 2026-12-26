@@ -205,6 +205,17 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
             PreloadDispatcherLagAverageMs = [double]$preloadMeasurement.DispatcherLagAverageMs
             PreloadDispatcherLagP95Ms = [double]$preloadMeasurement.DispatcherLagP95Ms
             PreloadDispatcherLagMaxMs = [double]$preloadMeasurement.DispatcherLagMaxMs
+            NavigatePageCreateMs = [double](($events | Where-Object Event -eq "navigatePageCreateCompleted" | Select-Object -First 1).DurationMilliseconds)
+            NavigateFrameMs = [double](($events | Where-Object Event -eq "navigateFrameCompleted" | Select-Object -First 1).DurationMilliseconds)
+            InitializeComponentResourceInventory = [pscustomobject]@{
+                ResourceDictionariesBefore = [int]$initializeMeasurement.ResourceDictionariesBefore
+                ResourceDictionariesAfter = [int]$initializeMeasurement.ResourceDictionariesAfter
+                ResourceKeysBefore = [int]$initializeMeasurement.ResourceKeysBefore
+                ResourceKeysAfter = [int]$initializeMeasurement.ResourceKeysAfter
+                ImplicitStylesBefore = [int]$initializeMeasurement.ImplicitStylesBefore
+                ImplicitStylesAfter = [int]$initializeMeasurement.ImplicitStylesAfter
+                MergedDictionariesAfter = [int]$initializeMeasurement.MergedDictionariesAfter
+            }
             PreloadPageTimings = @($events | Where-Object Event -eq "preloadPageCreateCompleted" | ForEach-Object {
                 $parts = ([string]$_.Detail).Split("|", 2)
                 [pscustomobject]@{ Tag = $parts[0]; Type = if ($parts.Count -gt 1) { $parts[1] } else { "" }; DurationMs = [double]$_.DurationMilliseconds }
@@ -323,6 +334,8 @@ $metricNames = @(
     "PageLoadedToFirstRenderingMs",
     "InitializeComponentMs",
     "NavigateToPageMs",
+    "NavigatePageCreateMs",
+    "NavigateFrameMs",
     "OnRootFrameNavigatedMs",
     "PreloadAllPagesAsyncMs",
     "PreloadDispatcherLagAverageMs",
@@ -375,11 +388,17 @@ $report = [pscustomobject]@{
     TimingOrigin = "Probe module initialization; temporary source scopes measure SettingsWindow methods; preload Dispatcher heartbeat samples at Input priority every 16ms"
     Samples = $samples
     PreloadPageSummary = @(
-        $samples | ForEach-Object { $_.PreloadPageTimings } |
-        Group-Object Tag | ForEach-Object {
+        $samples | ForEach-Object {
+            $variant = $_.Variant
+            $_.PreloadPageTimings | ForEach-Object {
+                [pscustomobject]@{ Variant = $variant; Tag = $_.Tag; Type = $_.Type; DurationMs = $_.DurationMs }
+            }
+        } |
+        Group-Object { "$($_.Variant)|$($_.Tag)" } | ForEach-Object {
             $durations = @($_.Group | ForEach-Object { [double]$_.DurationMs })
             [pscustomobject]@{
-                Tag = $_.Name
+                Variant = ($_.Group | Select-Object -First 1).Variant
+                Tag = ($_.Group | Select-Object -First 1).Tag
                 Type = ($_.Group | Select-Object -First 1).Type
                 SampleCount = $durations.Count
                 MedianMs = Get-Median -Values $durations
@@ -406,7 +425,7 @@ $markdown = @(
     "- Samples per variant: $Iterations",
     "- Each sample launches a fresh ICC process; run order alternates.",
     "- InitializeComponentMs measures the production SettingsWindow XAML/resource initialization call.",
-    "- NavigateToPageMs includes page construction/cache lookup and Frame.Navigate.",
+    "- NavigateToPageMs includes page construction/cache lookup and Frame.Navigate; NavigatePageCreateMs and NavigateFrameMs split the cold path.",
     "- OnRootFrameNavigatedMs measures the navigation callback including selection traversal, scrolling setup and input-handler binding; detail records _isNavigating.",
     "- PreloadAllPagesAsyncMs includes its initial 1-second delay and all page construction/yields.",
     "- Preload Dispatcher lag is sampled with a 16ms Dispatcher Input-priority heartbeat; P95/max expose UI-thread queue contention.",
@@ -419,6 +438,23 @@ $markdown = @(
 foreach ($item in $comparison) {
     $markdown += "| $($item.Metric) | $($item.OfficialMedianMs) ms | $($item.SourceMedianMs) ms | $($item.SourceMinusOfficialMs) ms | $($item.SourceVsOfficialPercent)% |"
 }
+$markdown += @(
+    "",
+    "## Slowest preloaded pages (constructor time)",
+    "",
+    "| Variant | Page | Median | Mean | Max |",
+    "|---|---|---:|---:|---:|"
+)
+foreach ($item in @($report.PreloadPageSummary | Sort-Object MedianMs -Descending | Select-Object -First 12)) {
+    $markdown += "| $($item.Variant) | $($item.Tag) | $($item.MedianMs) ms | $($item.MeanMs) ms | $($item.MaxMs) ms |"
+}
+$markdown += @(
+    "",
+    "## SettingsWindow resource inventory",
+    "",
+    "The per-sample JSON records resource dictionary/key counts and implicit-style counts before and after InitializeComponent. These are inventory counts, not per-dictionary load timings.",
+    ""
+)
 $markdown | Set-Content -LiteralPath $markdownPath -Encoding UTF8
 
 Write-Step "Performance summary (median / mean / min / max; milliseconds)"
