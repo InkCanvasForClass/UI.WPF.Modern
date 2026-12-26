@@ -196,7 +196,7 @@ jobs:
             -CommunityRoot "$env:GITHUB_WORKSPACE\community" `
             -Mode Compare `
             -PageTag AppearancePage `
-            -Iterations 3 `
+            -Iterations 7 `
             -OfficialVersion latest
 
       - name: Upload performance results
