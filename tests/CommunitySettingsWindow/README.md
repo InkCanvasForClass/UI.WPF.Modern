@@ -70,6 +70,18 @@ Results are written under the UI.WPF.Modern repository's `artifacts/` folder:
 The Windows Actions workflow runs the same comparison with three samples per variant and uploads the reports as an artifact.
 
 
+## Observed Dispatcher long-tail sources (Windows CI sample)
+
+The OOBE-suppressed seven-sample run against the merged `community/net6` candidate observed a source median preload-wait of about 1004 ms (the intentional one-second delay plus Dispatcher resume). Source heartbeat P95 median was about 38 ms and maximum-lag median about 145 ms.
+
+In the same run, the per-sample `Input` operation queue-wait P95 median was about 3 ms, although one sample contained an isolated queue-wait maximum of about 440 ms. Caller-side stacks associated those Input operations mainly with WPF `Frame.PostContentRendered` and `MediaContext.ScheduleNextRenderOp`. This points to initial Frame content-render completion and WPF media/render scheduling as intermittent contributors; it is not evidence that the one-second timer itself blocked the Dispatcher.
+
+A separate `Loaded` queue outlier was associated with ICC `AutoFontSizeHelper.OnIsEnabledChanged` and `ToolbarRegistry.ApplyComponentSettings`. `Normal` queue samples included `PPTTimeCapsule.CountdownUpdateTimer_Elapsed` and startup unread-notification dispatch. XAML/DataBind stacks included WPF `BindingExpression.AttachOverride` / `DataBindEngine.RequestRun`, including template work from pages being preloaded.
+
+`ContextIdle` / `ApplicationIdle` queue waits occasionally reached several hundred milliseconds, but their measured execution durations were generally sub-millisecond (apart from the small scheduled continuation). These are low-priority scheduling delays and should not be treated as equivalent to Input-priority blocking. The largest explicit synchronous startup scope in this sample was `startupSetMaxSizeAndCenter` (median about 32 ms); other measured startup callbacks were around 1 ms or less.
+
+These values are a diagnostic snapshot, not a controlled before/after claim. CI runner load varied between runs, and posting stacks are caller-side clues rather than direct delegate identity.
+
 ## Per-page preload attribution
 
 Each synchronous page construction inside `PreloadAllPagesAsync` is recorded as
