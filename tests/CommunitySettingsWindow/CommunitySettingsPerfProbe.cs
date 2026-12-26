@@ -101,7 +101,7 @@ internal static class CommunitySettingsPerfProbe
         var detail = tag + "|" + pageType.FullName;
         SetPreloadAttribution(detail);
         return new MeasurementScope("preloadPageCreate", detail,
-            () => SetPreloadAttribution("preload-yield"));
+            () => SetPreloadAttribution("preload-after:" + detail));
     }
 
     internal static IDisposable BeginScope(string name, string detail = null)
