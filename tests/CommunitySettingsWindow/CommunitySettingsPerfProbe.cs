@@ -155,6 +155,7 @@ internal static class CommunitySettingsPerfProbe
     {
         private sealed class DispatcherOperationTiming
         {
+            internal int OperationId;
             internal string PostedPhase;
             internal string StartedPhase;
             internal string InitialPriority;
@@ -189,12 +190,14 @@ internal static class CommunitySettingsPerfProbe
             new List<DispatcherOperationTiming>();
         private readonly object _operationLock = new object();
         private readonly Dictionary<string, int> _postingStackSamplesByPriority = new Dictionary<string, int>();
-        private const int MaxPostingStackSamplesPerPriority = 64;
+        private const int MaxPostingStackSamplesPerPriority = 24;
         private double _nextTickMs = 16;
         private double _initialWaitMs;
         private string _currentPhase = "preload-wait";
         private int _postedOperationCount;
         private int _startedOperationCount;
+        private int _startedUnmatchedOperationCount;
+        private int _completedUnmatchedOperationCount;
         private int _abortedOperationCount;
         private int _waitCompleted;
         private int _disposed;
@@ -242,6 +245,7 @@ internal static class CommunitySettingsPerfProbe
                 var postedPhase = _currentPhase;
                 var timing = new DispatcherOperationTiming
                 {
+                    OperationId = RuntimeHelpers.GetHashCode(operation),
                     PostedPhase = postedPhase,
                     InitialPriority = priority,
                     Priority = priority,
@@ -251,11 +255,10 @@ internal static class CommunitySettingsPerfProbe
                 };
 
                 // DispatcherHookEventArgs exposes the operation and priority, but not its delegate.
-                // Capture a bounded posting stack for selected higher-priority work during the
-                // initial wait so slow operations can be traced back to their scheduling call site.
-                if ((postedPhase == "preload-wait" || postedPhase == "preload-after-initial-wait") &&
-                    priority != "Inactive" && priority != "Render" &&
-                    priority != "ContextIdle" && priority != "ApplicationIdle")
+                // Capture bounded caller-side stacks across all preload phases for high-priority
+                // work; this includes page constructors, not only the initial Task.Delay interval.
+                if (priority == "Send" || priority == "Normal" || priority == "Input" ||
+                    priority == "Loaded" || priority == "DataBind")
                 {
                     _postingStackSamplesByPriority.TryGetValue(priority, out var stackSamples);
                     if (stackSamples < MaxPostingStackSamplesPerPriority)
@@ -305,7 +308,13 @@ internal static class CommunitySettingsPerfProbe
             if (e.Operation == null) return;
             lock (_operationLock)
             {
-                if (!_pendingOperations.TryGetValue(e.Operation, out var timing)) return;
+                if (!_pendingOperations.TryGetValue(e.Operation, out var timing))
+                {
+                    _startedUnmatchedOperationCount++;
+                    WriteEvent("preloadDispatcherOperationUnmatchedStarted", detail:
+                        RuntimeHelpers.GetHashCode(e.Operation) + "|" + e.Operation.Priority);
+                    return;
+                }
                 var now = _heartbeat.Elapsed.TotalMilliseconds;
                 if (timing.Priority == "Inactive")
                 {
@@ -333,7 +342,13 @@ internal static class CommunitySettingsPerfProbe
             if (e.Operation == null) return;
             lock (_operationLock)
             {
-                if (!_pendingOperations.TryGetValue(e.Operation, out var timing)) return;
+                if (!_pendingOperations.TryGetValue(e.Operation, out var timing))
+                {
+                    _completedUnmatchedOperationCount++;
+                    WriteEvent("preloadDispatcherOperationUnmatchedCompleted", detail:
+                        RuntimeHelpers.GetHashCode(e.Operation) + "|" + e.Operation.Priority);
+                    return;
+                }
                 timing.CompletedMs = _heartbeat.Elapsed.TotalMilliseconds;
                 _pendingOperations.Remove(e.Operation);
                 _completedOperations.Add(timing);
@@ -387,6 +402,8 @@ internal static class CommunitySettingsPerfProbe
             int pendingOperationCount;
             int postedOperationCount;
             int startedOperationCount;
+            int startedUnmatchedOperationCount;
+            int completedUnmatchedOperationCount;
             int abortedOperationCount;
             int completedWithoutStartCount;
             lock (_operationLock)
@@ -395,6 +412,8 @@ internal static class CommunitySettingsPerfProbe
                 pendingOperationCount = _pendingOperations.Count;
                 postedOperationCount = _postedOperationCount;
                 startedOperationCount = _startedOperationCount;
+                startedUnmatchedOperationCount = _startedUnmatchedOperationCount;
+                completedUnmatchedOperationCount = _completedUnmatchedOperationCount;
                 abortedOperationCount = _abortedOperationCount;
                 completedWithoutStartCount = completedOperations.Count(operation => !operation.StartedObserved);
             }
@@ -440,6 +459,7 @@ internal static class CommunitySettingsPerfProbe
                         Priority = operation.PriorityAtStart ?? operation.Priority,
                         PostedPhase = operation.PostedPhase,
                         StartedPhase = operation.StartedPhase,
+                        OperationId = operation.OperationId,
                         StartedEventObserved = operation.StartedObserved,
                         PostingStack = operation.PostingStack
                     });
@@ -456,7 +476,9 @@ internal static class CommunitySettingsPerfProbe
                     PreloadInitialWaitMs = Math.Round(_initialWaitMs, 3),
                     DispatcherOperationsPosted = postedOperationCount,
                     DispatcherOperationsStarted = startedOperationCount,
+                    DispatcherOperationsStartedWithoutPostEvent = startedUnmatchedOperationCount,
                     DispatcherOperationsCompleted = completedOperations.Length,
+                    DispatcherOperationsCompletedWithoutPostEvent = completedUnmatchedOperationCount,
                     DispatcherOperationsCompletedWithoutStartEvent = completedWithoutStartCount,
                     DispatcherOperationsAborted = abortedOperationCount,
                     DispatcherOperationsPendingAtEnd = pendingOperationCount,
