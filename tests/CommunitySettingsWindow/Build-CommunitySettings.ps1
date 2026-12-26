@@ -238,9 +238,11 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
             PreloadDispatcherOperationSummary = @($preloadMeasurement.DispatcherOperationSummary)
             PreloadDispatcherSlowOperations = @($events | Where-Object Event -eq "preloadDispatcherOperationSlow" | ForEach-Object {
                 [pscustomobject]@{
-                    Phase = [string]$_.Phase
+                    PostedPhase = [string]$_.PostedPhase
+                    StartedPhase = [string]$_.StartedPhase
                     Priority = [string]$_.Priority
                     QueueWaitMs = [double]$_.QueueWaitMs
+                    InactiveDeferredMs = [double]$_.InactiveDeferredMs
                     ExecutionMs = [double]$_.ExecutionMs
                     ElapsedMs = [double]$_.ElapsedMilliseconds
                 }
@@ -436,11 +438,14 @@ $report = [pscustomobject]@{
         $_.PreloadDispatcherOperationSummary | ForEach-Object {
             [pscustomobject]@{
                 Variant = $variant
-                Phase = $_.Phase
+                PostedPhase = $_.PostedPhase
+                StartedPhase = $_.StartedPhase
                 Priority = $_.Priority
                 Count = [int]$_.Count
                 QueueWaitP95Ms = [double]$_.QueueWaitP95Ms
                 QueueWaitMaxMs = [double]$_.QueueWaitMaxMs
+                InactiveDeferredP95Ms = [double]$_.InactiveDeferredP95Ms
+                InactiveDeferredMaxMs = [double]$_.InactiveDeferredMaxMs
                 ExecutionP95Ms = [double]$_.ExecutionP95Ms
                 ExecutionMaxMs = [double]$_.ExecutionMaxMs
             }
@@ -498,13 +503,13 @@ $markdown += @(
     "",
     "## Dispatcher operation queue and execution attribution",
     "",
-    "Queue wait is the time from DispatcherHooks.OperationPosted to OperationStarted; execution is OperationStarted to OperationCompleted. Phase is captured when an operation is posted, so the initial wait and later page-preload work remain distinguishable.",
+    "Queue wait measures only time spent at an eligible Dispatcher priority. Time spent at DispatcherPriority.Inactive is reported separately as Inactive Deferred; OperationPriorityChanged splits these intervals when an operation is promoted or demoted. Execution is OperationStarted to OperationCompleted. Posted and started phases are both retained so operations crossing the preload-wait boundary are visible.",
     "",
-    "| Variant | Phase | Priority | Count | Queue P95 | Queue max | Execution P95 | Execution max |",
+    "| Variant | Posted phase | Started phase | Priority | Count | Active queue P95/max | Inactive deferred P95/max | Execution P95/max |",
     "|---|---|---|---:|---:|---:|---:|---:|"
 )
 foreach ($item in $report.PreloadDispatcherOperationSummary) {
-    $markdown += "| $($item.Variant) | $($item.Phase) | $($item.Priority) | $($item.Count) | $($item.QueueWaitP95Ms) ms | $($item.QueueWaitMaxMs) ms | $($item.ExecutionP95Ms) ms | $($item.ExecutionMaxMs) ms |"
+    $markdown += "| $($item.Variant) | $($item.PostedPhase) | $($item.StartedPhase) | $($item.Priority) | $($item.Count) | $($item.QueueWaitP95Ms)/$($item.QueueWaitMaxMs) ms | $($item.InactiveDeferredP95Ms)/$($item.InactiveDeferredMaxMs) ms | $($item.ExecutionP95Ms)/$($item.ExecutionMaxMs) ms |"
 }
 $markdown += @(
     "",
