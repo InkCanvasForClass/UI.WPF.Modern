@@ -82,8 +82,11 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
         Copy-Item -LiteralPath $_.FullName -Destination $runtimeRoot -Recurse -Force
     }
 
+    # net6 stores user settings under Configs/Settings.json (not beside the executable).
+    $configDirectory = Join-Path $runtimeRoot "Configs"
+    New-Item -ItemType Directory -Path $configDirectory -Force | Out-Null
     [System.IO.File]::WriteAllText(
-        (Join-Path $runtimeRoot "Settings.json"),
+        (Join-Path $configDirectory "Settings.json"),
         '{"advanced":{"isEnableUriScheme":true}}',
         [System.Text.UTF8Encoding]::new($false))
 
