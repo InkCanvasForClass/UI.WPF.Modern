@@ -173,7 +173,7 @@ internal static class CommunitySettingsPerfProbe
 
             // Inactive is an explicit deferral, not time spent waiting in an eligible queue.
             // Keep it separate so a later priority promotion does not inflate dispatcher lag.
-            internal double QueueWaitMs => ActiveQueueWaitMs;
+            internal double QueueWaitMs => StartedObserved ? ActiveQueueWaitMs : 0;
             // If WPF did not raise OperationStarted for an operation, do not treat the
             // scope-start timestamp (zero) as its execution start.
             internal double ExecutionMs => StartedObserved ? Math.Max(0, CompletedMs - StartedMs) : 0;
@@ -352,6 +352,19 @@ internal static class CommunitySettingsPerfProbe
                 timing.CompletedMs = _heartbeat.Elapsed.TotalMilliseconds;
                 _pendingOperations.Remove(e.Operation);
                 _completedOperations.Add(timing);
+                if (!timing.StartedObserved)
+                {
+                    WriteEvent("preloadDispatcherOperationCompletedWithoutStart",
+                        detail: timing.OperationId + "|" + timing.Priority,
+                        extra: new
+                        {
+                            OperationId = timing.OperationId,
+                            Priority = timing.Priority,
+                            PostedPhase = timing.PostedPhase,
+                            InactiveDeferredMs = Math.Round(timing.InactiveDeferredMs, 3),
+                            PostingStack = timing.PostingStack
+                        });
+                }
             }
         }
 
@@ -461,6 +474,7 @@ internal static class CommunitySettingsPerfProbe
                         StartedPhase = operation.StartedPhase,
                         OperationId = operation.OperationId,
                         StartedEventObserved = operation.StartedObserved,
+                        OperationStatus = operation.StartedObserved ? "Started" : "CompletedWithoutStartEvent",
                         PostingStack = operation.PostingStack
                     });
             }
