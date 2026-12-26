@@ -167,12 +167,15 @@ internal static class CommunitySettingsPerfProbe
             internal double InactiveWaitStartedMs;
             internal double ActiveQueueWaitMs;
             internal double InactiveDeferredMs;
+            internal bool StartedObserved;
             internal string PostingStack;
 
             // Inactive is an explicit deferral, not time spent waiting in an eligible queue.
             // Keep it separate so a later priority promotion does not inflate dispatcher lag.
             internal double QueueWaitMs => ActiveQueueWaitMs;
-            internal double ExecutionMs => Math.Max(0, CompletedMs - StartedMs);
+            // If WPF did not raise OperationStarted for an operation, do not treat the
+            // scope-start timestamp (zero) as its execution start.
+            internal double ExecutionMs => StartedObserved ? Math.Max(0, CompletedMs - StartedMs) : 0;
         }
 
         private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
@@ -318,6 +321,7 @@ internal static class CommunitySettingsPerfProbe
                 }
 
                 timing.StartedMs = now;
+                timing.StartedObserved = true;
                 timing.StartedPhase = _currentPhase;
                 timing.PriorityAtStart = timing.Priority;
                 _startedOperationCount++;
@@ -384,6 +388,7 @@ internal static class CommunitySettingsPerfProbe
             int postedOperationCount;
             int startedOperationCount;
             int abortedOperationCount;
+            int completedWithoutStartCount;
             lock (_operationLock)
             {
                 completedOperations = _completedOperations.ToArray();
@@ -391,6 +396,7 @@ internal static class CommunitySettingsPerfProbe
                 postedOperationCount = _postedOperationCount;
                 startedOperationCount = _startedOperationCount;
                 abortedOperationCount = _abortedOperationCount;
+                completedWithoutStartCount = completedOperations.Count(operation => !operation.StartedObserved);
             }
 
             var sortedLags = _dispatcherLags.OrderBy(value => value).ToArray();
@@ -408,6 +414,7 @@ internal static class CommunitySettingsPerfProbe
                     StartedPhase = group.Key.StartedPhase,
                     Priority = group.Key.Priority,
                     Count = group.Count(),
+                    CompletedWithoutStartEventCount = group.Count(operation => !operation.StartedObserved),
                     QueueWaitP95Ms = Percentile(group.Select(operation => operation.QueueWaitMs), 0.95),
                     QueueWaitMaxMs = Math.Round(group.Max(operation => operation.QueueWaitMs), 3),
                     InactiveDeferredP95Ms = Percentile(group.Select(operation => operation.InactiveDeferredMs), 0.95),
@@ -433,6 +440,7 @@ internal static class CommunitySettingsPerfProbe
                         Priority = operation.PriorityAtStart ?? operation.Priority,
                         PostedPhase = operation.PostedPhase,
                         StartedPhase = operation.StartedPhase,
+                        StartedEventObserved = operation.StartedObserved,
                         PostingStack = operation.PostingStack
                     });
             }
@@ -449,6 +457,7 @@ internal static class CommunitySettingsPerfProbe
                     DispatcherOperationsPosted = postedOperationCount,
                     DispatcherOperationsStarted = startedOperationCount,
                     DispatcherOperationsCompleted = completedOperations.Length,
+                    DispatcherOperationsCompletedWithoutStartEvent = completedWithoutStartCount,
                     DispatcherOperationsAborted = abortedOperationCount,
                     DispatcherOperationsPendingAtEnd = pendingOperationCount,
                     DispatcherOperationSummary = operationSummary
