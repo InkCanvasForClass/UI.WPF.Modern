@@ -153,7 +153,10 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
         while ([DateTime]::UtcNow -lt $deadline) {
             Start-Sleep -Milliseconds 250
             $events = @(Read-PerfEvents -Path $eventsPath)
-            if (($events.Event -contains "targetPageSecondRendering") -and ($events.Event -contains "settingsWindowContentRendered") -and ($events.Event -contains "preloadAllPagesAsyncCompleted")) { break }
+            if (($events.Event -contains "targetPageSecondRendering") -and
+                ($events.Event -contains "settingsWindowContentRendered") -and
+                ($events.Event -contains "preloadAllPagesAsyncCompleted") -and
+                ($events.Event -contains "probeEventsFlushed")) { break }
 
             $process.Refresh()
             if ($process.HasExited) {
@@ -165,9 +168,11 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
             $observed = ($events | ForEach-Object { $_.Event }) -join ", "
             throw "The ICC startup probe did not initialize for $Variant. Events: [$observed]. Runtime: $runtimeRoot"
         }
-        if ($events.Event -notcontains "targetPageSecondRendering" -or $events.Event -notcontains "preloadAllPagesAsyncCompleted") {
+        if ($events.Event -notcontains "targetPageSecondRendering" -or
+            $events.Event -notcontains "preloadAllPagesAsyncCompleted" -or
+            $events.Event -notcontains "probeEventsFlushed") {
             $observed = ($events | ForEach-Object { $_.Event }) -join ", "
-            throw "Timed out waiting for page render and preload completion for '$PageTag' in $Variant ICC. Events: [$observed]. Runtime: $runtimeRoot"
+            throw "Timed out waiting for page render, preload completion, and buffered event flush for '$PageTag' in $Variant ICC. Events: [$observed]. Runtime: $runtimeRoot"
         }
 
         $times = @{}
