@@ -87,6 +87,18 @@ The initial `Task.Delay(1000)` continuation resumed at about 1008 ms median, clo
 
 These are diagnostic observations from a Windows CI runner, not a controlled before/after claim. Queue wait, operation execution, and heartbeat lag are separate measures. Caller-side stacks are clues, not proof of delegate identity.
 
+## Follow-up Render-priority stack trace (separate community PR #910 sample)
+
+A second seven-sample run (#52043422831) against community PR #910 head `b38ed5e67b2691592686d6209fad844fdb723425` added bounded Render-priority posting stacks. This is a separate candidate revision and must not be numerically merged with the `net6` baseline above. It identifies concrete work behind the `preload-wait` tail:
+
+- In three of seven source samples, a Render-priority operation executed for about 83–88 ms. Its posting stack is `MediaContext.PostRender` → `Visual.PropagateFlags` / `Visual.set_VisualOpacity` → `UIElement.Visibility` → `NavigationViewItem.ShowHideChildren` → `NavigationView.ShowHideChildrenItemsRepeater` → `NavigationViewItem.IsExpanded` → `MainWindow.HandleUriSettingsNavigation`. The initial `icc://settings/AppearancePage` route expands the Settings NavigationView group; this visibility/opacity propagation is a concrete source of render work during the initial delay.
+- Four Input-priority operations in the same phase executed for about 93–97 ms with the same NavigationView visibility/opacity stack. Separately, an Input operation posted by `Frame.PostContentRendered` waited as long as about 535 ms but executed in only about 0.06 ms. The latter is queue starvation/backlog, not a 535 ms callback.
+- Another Input operation posted by `MediaContext.PostRender` / `ContextLayoutManager.NeedsRecalc` while `MainWindow.RebuildToolbar` ran; its queue wait reached about 382 ms, while the operation itself executed in about 1.2 ms.
+- A `Loaded` operation from `App.RunDeferredStartupTasksAsync` executed for about 77.5 ms. This confirms that deferred startup work also overlaps the initial preload delay.
+- `ToolbarPage` still schedules expensive DataBind work: the source run contains seven DataBind operations over 40 ms, with a maximum around 69 ms. Their stacks lead through `BindingExpression.AttachOverride`, `StyleHelper` invalidation, and `ToolbarPage.InitializeComponent` / `PreloadAllPagesAsync`.
+
+The one-second delay continuation still resumed at about 1011 ms median in this candidate run. The long tail is therefore not a slow timer: it is a mixture of initial NavigationView group expansion, deferred toolbar/startup work, and XAML binding/template work queued while the timer is pending. The next production optimization should target the NavigationView expansion/visibility propagation and startup callback overlap, while keeping the user-visible selected/expanded navigation state correct.
+
 ## InitializeComponent measurement interpretation
 
 The production `InitializeComponent()` timer stops immediately when the XAML method returns. Resource inventory is scanned outside that interval and reported separately.
