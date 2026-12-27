@@ -290,6 +290,14 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
     }
 }
 
+function Get-GitRevision([string]$Root) {
+    $revision = @(& git -C $Root rev-parse HEAD 2>$null)
+    if ($revision.Count -gt 0 -and -not [string]::IsNullOrWhiteSpace([string]$revision[0])) {
+        return [string]$revision[0]
+    }
+    return "unknown"
+}
+
 function Get-Median([double[]]$Values) {
     $sorted = @($Values | Sort-Object)
     if ($sorted.Count -eq 0) { return 0.0 }
@@ -327,10 +335,16 @@ Get-ChildItem -LiteralPath $CommunityRoot -Filter "packages.lock.json" -File -Re
 try {
 Install-SettingsWindowInstrumentation
 $originalSettingsWindowSourceBytes = $script:originalSettingsWindowSourceBytes
-$branchOutput = & git -C $CommunityRoot branch --show-current 2>$null
-$branch = [string]($branchOutput -join "")
-$branch = $branch.Trim()
-if ($branch -and $branch -ne "net6") {
+$branchOutput = @(& git -C $CommunityRoot branch --show-current 2>$null)
+$branch = if ($branchOutput.Count -gt 0) { [string]$branchOutput[0] } else { "" }
+if ([string]::IsNullOrWhiteSpace($branch)) {
+    # PR candidate checkouts use FETCH_HEAD and are intentionally detached.
+    # Avoid calling instance methods on empty command output.
+    $revisionOutput = @(& git -C $CommunityRoot rev-parse --short HEAD 2>$null)
+    $shortRevision = if ($revisionOutput.Count -gt 0) { [string]$revisionOutput[0] } else { "unknown" }
+    $branch = "detached@$shortRevision"
+}
+if ($branch -ne "net6" -and -not $branch.StartsWith("detached@", [StringComparison]::Ordinal)) {
     Write-Warning "Selected checkout is on '$branch', not 'net6'; building its current working tree."
 }
 
@@ -434,8 +448,8 @@ $report = [pscustomobject]@{
     GeneratedAtUtc = [DateTime]::UtcNow.ToString("o")
     CommunityRoot = $CommunityRoot
     CommunityBranch = $branch
-    CommunityRevision = (& git -C $CommunityRoot rev-parse HEAD 2>$null).Trim()
-    UiWpfModernRevision = (& git -C $uiRepositoryRoot rev-parse HEAD 2>$null).Trim()
+    CommunityRevision = Get-GitRevision -Root $CommunityRoot
+    UiWpfModernRevision = Get-GitRevision -Root $uiRepositoryRoot
     OfficialPackageId = "iNKORE.UI.WPF.Modern"
     OfficialPackageVersion = $resolvedOfficialVersion
     TargetPage = $PageTag
