@@ -636,6 +636,18 @@ foreach ($item in $report.StartupPhaseSummary) {
 }
 $markdown += @(
     "",
+    "## ToolbarPage construction and ItemsSource binding",
+    "",
+    "These scopes separate XAML tree construction, DataContext attachment, and evaluation of the AvailableItems ItemsSource getter. They are temporary measurements injected into the source checkout and restored after each sample.",
+    "",
+    "| Variant | Stage | Samples | Median | Mean | Max |",
+    "|---|---|---:|---:|---:|---:|"
+)
+foreach ($item in $report.ToolbarPageStageSummary) {
+    $markdown += "| $($item.Variant) | $($item.Event) | $($item.SampleCount) | $($item.MedianMs) ms | $($item.MeanMs) ms | $($item.MaxMs) ms |"
+}
+$markdown += @(
+    "",
     "## Dispatcher operation queue and execution attribution",
     "",
     "Queue wait measures only time spent at an eligible Dispatcher priority. Time spent at DispatcherPriority.Inactive is reported separately as Inactive Deferred; OperationPriorityChanged splits these intervals when an operation is promoted or demoted. Execution is OperationStarted to OperationCompleted. Operations completed without an observed OperationStarted hook are counted separately and excluded from execution-time calculations. Posted and started phases are both retained so operations crossing the preload-wait boundary are visible.",
