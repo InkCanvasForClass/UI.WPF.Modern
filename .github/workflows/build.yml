@@ -154,7 +154,7 @@ jobs:
         shell: pwsh
         run: tests/Package/Test-Consumers.ps1 -Package (Get-Item nupkg/*.nupkg).FullName -Version $env:VERSION
 
-  # Compile the ToolbarPage tier candidate from community/perf/defer-toolbar-page-preload against this checkout's source projects.
+  # Compile the LabeledSettingsCard binding candidate from community/perf/streamline-labeled-settings-card-bindings against this checkout's source projects.
   # The Windows runner validates XAML compilation; displaying the window remains a local interactive test.
   # Compare the actual community candidate with NuGet.org's latest stable package and this source checkout.
   community-settings-window:
@@ -185,11 +185,11 @@ jobs:
           }
           dotnet --list-runtimes
 
-      - name: Checkout community ToolbarPage tier candidate
+      - name: Checkout community LabeledSettingsCard binding candidate
         shell: pwsh
         run: |
           git clone --depth 1 --branch net6 https://github.com/InkCanvasForClass/community.git community
-          git -C community fetch --depth 1 origin pull/909/head
+          git -C community fetch --depth 1 origin pull/910/head
           git -C community checkout FETCH_HEAD
 
       - name: Build and benchmark official NuGet versus repository source
