@@ -327,7 +327,9 @@ Get-ChildItem -LiteralPath $CommunityRoot -Filter "packages.lock.json" -File -Re
 try {
 Install-SettingsWindowInstrumentation
 $originalSettingsWindowSourceBytes = $script:originalSettingsWindowSourceBytes
-$branch = (& git -C $CommunityRoot branch --show-current 2>$null).Trim()
+$branchOutput = & git -C $CommunityRoot branch --show-current 2>$null
+$branch = [string]($branchOutput -join "")
+$branch = $branch.Trim()
 if ($branch -and $branch -ne "net6") {
     Write-Warning "Selected checkout is on '$branch', not 'net6'; building its current working tree."
 }
