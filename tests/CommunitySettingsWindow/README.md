@@ -95,7 +95,7 @@ A second seven-sample run (#52043422831) against community PR #910 head `b38ed5e
 - Four Input-priority operations in the same phase executed for about 93–97 ms with the same NavigationView visibility/opacity stack. Separately, an Input operation posted by `Frame.PostContentRendered` waited as long as about 535 ms but executed in only about 0.06 ms. The latter is queue starvation/backlog, not a 535 ms callback.
 - Another Input operation posted by `MediaContext.PostRender` / `ContextLayoutManager.NeedsRecalc` while `MainWindow.RebuildToolbar` ran; its queue wait reached about 382 ms, while the operation itself executed in about 1.2 ms.
 - A `Loaded` operation from `App.RunDeferredStartupTasksAsync` executed for about 77.5 ms. This confirms that deferred startup work also overlaps the initial preload delay.
-- `ToolbarPage` still schedules expensive DataBind work: the source run contains seven DataBind operations over 40 ms, with a maximum around 69 ms. Their stacks lead through `BindingExpression.AttachOverride`, `StyleHelper` invalidation, and `ToolbarPage.InitializeComponent` / `PreloadAllPagesAsync`.
+- `ToolbarPage` still schedules one expensive DataBind operation per source sample (about 62–69 ms in the latest run), through `BindingExpression.AttachOverride` / `StyleHelper` work. This is a remaining page-specific target even after moving ToolbarPage into tier 1.
 
 The one-second delay continuation still resumed at about 1011 ms median in this candidate run. The long tail is therefore not a slow timer: it is a mixture of initial NavigationView group expansion, deferred toolbar/startup work, and XAML binding/template work queued while the timer is pending. The next production optimization should target the NavigationView expansion/visibility propagation and startup callback overlap, while keeping the user-visible selected/expanded navigation state correct.
 
@@ -106,6 +106,14 @@ The production `InitializeComponent()` timer stops immediately when the XAML met
 In buffered run #52036856767, pure `InitializeComponent` medians were about 202.4 ms with the official `iNKORE.UI.WPF.Modern 0.11.0` package and 231.6 ms with repository source. Resource inventory scans were about 0.78 / 0.27 ms (before / after) for official and 0.72 / 0.27 ms for source. Inventory changed from 92 to 93 dictionaries and 3269 to 3273 keys; implicit-style count remained 62. Resource enumeration is therefore not the material part of the measured XAML cost.
 
 The SettingsWindow XAML is roughly 34 KB and contains about 190 markup elements, including 45 `NavigationViewItem` nodes and 45 `FontIcon` nodes, a `NavigationView`, `AutoSuggestBox`, content `Frame`, and `InfoBar`. This identifies the control tree as the next XAML investigation target, but does not isolate a single expensive control. The official NuGet / repository-source comparison also spans different library revisions.
+
+## LabeledSettingsCard binding reduction experiment
+
+Community PR #910 removes three per-instance `RelativeSource` bindings from `LabeledSettingsCard` and synchronizes Header / Description / IsOn through dependency-property callbacks, while retaining the public `IsOn` binding semantics and `ToggleSwitchControl` API.
+
+A seven-sample UI benchmark against PR #910 head (`b38ed5e`, run #52043422831) recorded 18 DataBind-priority Dispatcher operations per source sample, compared with 26 in the earlier buffered net6 baseline (run #52036856767), a reduction of 8 operations per sample (about 31%). The `WhiteboardTipsPage` DataBind phase observed in every baseline sample no longer appeared in the candidate samples.
+
+This does not establish a global Dispatcher responsiveness improvement: `ToolbarPage` still had one DataBind operation per sample with about 62–69 ms execution in the candidate run, and the source heartbeat P95 varied from about 37 ms in baseline to about 47 ms in the separate candidate run. The comparison spans separate CI runs, so it should be treated as directional evidence. The benchmark workflow has since been restored to checkout the merged `community/net6` branch rather than an unmerged PR head.
 
 ## Per-page preload attribution
 
@@ -122,13 +130,13 @@ dictionary/key/implicit-style counts before and after SettingsWindow XAML loadin
 are an inventory of the resulting resource graph, not per-resource timing.
 
 
-The community preload policy is tiered by expected usage frequency. `HotkeyPage`, `ToolbarPage`,
-`AppearancePage`, `CanvasPage`, `StartupPage`, and `WindowPage` are warmed first. Common
-feature pages are warmed in the second tier, then lower-frequency and heavier pages (including
-plugin marketplace, notification, and about pages) are warmed at a lower cadence. Each page still
-yields to `ApplicationIdle`; lower tiers add longer gaps between batches. `UpdatePage` and
-`AutomationWorkflowPage` remain lazy because their measured constructors were the most expensive;
-first navigation still creates and caches them.
+The merged `community/net6` preload policy is tiered by usage frequency:
+- Tier 0: `HotkeyPage`, `AppearancePage`, `CanvasPage`, `StartupPage`, and `WindowPage`.
+- Tier 1: `ToolbarPage` plus common feature pages. ToolbarPage was moved out of tier 0 because its XAML/DataBind work is heavier, but it remains in background preload.
+- Tier 2: lower-frequency or heavier pages, including `InkRecognitionPage`, `PowerPointPage`, `WhiteboardTipsPage`, plugin marketplace, notification, and about pages.
+Each page yields to `ApplicationIdle`; lower tiers add longer gaps between batches. `UpdatePage` and `AutomationWorkflowPage` remain lazy because their measured constructors were the most expensive; first navigation still creates and caches them.
+
+The ToolbarPage tier adjustment was merged in community PR #908; the additional final-tier classification for InkRecognition / PowerPoint / WhiteboardTips was merged in PR #906.
 
 The `preload-after:<page>` label associates the next Dispatcher heartbeat with the constructor
 that just completed; it is a correlation signal rather than proof that the constructor alone
