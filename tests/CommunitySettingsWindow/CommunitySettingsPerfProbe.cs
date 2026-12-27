@@ -596,6 +596,13 @@ internal static class CommunitySettingsPerfProbe
         internal readonly Stopwatch Stopwatch = Stopwatch.StartNew();
         internal int LayoutUpdatedCount;
         internal int RenderFrames;
+        internal int DescendantLayoutUpdatedCount;
+        internal int VisualDescendantCount;
+        internal int FrameworkElementDescendantCount;
+        internal int NavigationViewItemDescendantCount;
+        internal int ItemsRepeaterDescendantCount;
+        internal readonly List<FrameworkElement> ObservedElements = new();
+        internal EventHandler LayoutUpdatedHandler;
     }
 
     private static readonly ConditionalWeakTable<NavigationViewItem, object> HookedNavigationItems = new();
@@ -624,12 +631,47 @@ internal static class CommunitySettingsPerfProbe
             CompositionTarget.Rendering += OnNavigationViewRendering;
     }
 
+
+    private static void ObserveNavigationVisualSubtree(DependencyObject root, NavigationItemExpansionSample sample)
+    {
+        int childCount;
+        try { childCount = VisualTreeHelper.GetChildrenCount(root); }
+        catch { return; }
+
+        for (var index = 0; index < childCount; index++)
+        {
+            DependencyObject child;
+            try { child = VisualTreeHelper.GetChild(root, index); }
+            catch { continue; }
+
+            sample.VisualDescendantCount++;
+            if (child is FrameworkElement element)
+            {
+                sample.FrameworkElementDescendantCount++;
+                sample.ObservedElements.Add(element);
+                element.LayoutUpdated += sample.LayoutUpdatedHandler;
+            }
+            if (child is NavigationViewItem) sample.NavigationViewItemDescendantCount++;
+            if (child is ItemsRepeater) sample.ItemsRepeaterDescendantCount++;
+            ObserveNavigationVisualSubtree(child, sample);
+        }
+    }
+
     private static void OnNavigationViewItemExpansionChanged(NavigationViewItem item)
     {
         var sample = new NavigationItemExpansionSample();
+        sample.LayoutUpdatedHandler = (_, _) => Interlocked.Increment(ref sample.DescendantLayoutUpdatedCount);
+        ObserveNavigationVisualSubtree(item, sample);
         ActiveExpansionSamples[item] = sample;
         WriteEvent("navigationViewItemExpansionStarted", detail:
-            $"Expanded={item.IsExpanded}; Item={item.Content ?? item.GetType().Name}");
+            $"Expanded={item.IsExpanded}; Item={item.Content ?? item.GetType().Name}",
+            extra: new
+            {
+                VisualDescendantCount = sample.VisualDescendantCount,
+                FrameworkElementDescendantCount = sample.FrameworkElementDescendantCount,
+                NavigationViewItemDescendantCount = sample.NavigationViewItemDescendantCount,
+                ItemsRepeaterDescendantCount = sample.ItemsRepeaterDescendantCount
+            });
     }
 
     private static void OnNavigationViewRendering(object sender, EventArgs e)
@@ -639,6 +681,8 @@ internal static class CommunitySettingsPerfProbe
             var sample = pair.Value;
             if (Interlocked.Increment(ref sample.RenderFrames) < 3) continue;
             if (!ActiveExpansionSamples.TryRemove(pair.Key, out _)) continue;
+            foreach (var element in sample.ObservedElements)
+                element.LayoutUpdated -= sample.LayoutUpdatedHandler;
 
             WriteMeasurement("navigationViewItemExpansionSettle",
                 sample.Stopwatch.Elapsed.TotalMilliseconds,
@@ -646,6 +690,11 @@ internal static class CommunitySettingsPerfProbe
                 extra: new
                 {
                     LayoutUpdatedCount = Volatile.Read(ref sample.LayoutUpdatedCount),
+                    DescendantLayoutUpdatedCount = Volatile.Read(ref sample.DescendantLayoutUpdatedCount),
+                    VisualDescendantCount = sample.VisualDescendantCount,
+                    FrameworkElementDescendantCount = sample.FrameworkElementDescendantCount,
+                    NavigationViewItemDescendantCount = sample.NavigationViewItemDescendantCount,
+                    ItemsRepeaterDescendantCount = sample.ItemsRepeaterDescendantCount,
                     RenderFramesObserved = sample.RenderFrames,
                     ItemActualHeight = Math.Round(pair.Key.ActualHeight, 3),
                     ItemActualWidth = Math.Round(pair.Key.ActualWidth, 3)
