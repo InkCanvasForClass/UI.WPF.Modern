@@ -652,12 +652,20 @@ namespace iNKORE.UI.WPF.Modern.Controls
                     UpdateRepeaterItemsSource();
                 }
 
-                var visibility = shouldShowChildren ? Visibility.Visible : Visibility.Collapsed;
-                // Avoid invalidating the complete child visual subtree when WPF is asked to
-                // apply the same visibility state repeatedly (template/pane synchronization).
-                if (repeater.Visibility != visibility)
+                // Before the first expansion the repeater has no ItemsSource and therefore
+                // no child visuals. Keep this empty host visible instead of collapsing it: when
+                // the first child containers are realized, WPF then avoids propagating the
+                // ancestor visibility/opacity flags through the newly-created visual subtree.
+                // Once initialized, retain the normal collapsed/visible behavior.
+                if (shouldShowChildren || m_childrenItemsSourceInitialized)
                 {
-                    repeater.Visibility = visibility;
+                    var visibility = shouldShowChildren ? Visibility.Visible : Visibility.Collapsed;
+                    // Avoid invalidating the complete child visual subtree when WPF is asked to
+                    // apply the same visibility state repeatedly (template/pane synchronization).
+                    if (repeater.Visibility != visibility)
+                    {
+                        repeater.Visibility = visibility;
+                    }
                 }
 
                 if (ShouldRepeaterShowInFlyout())
