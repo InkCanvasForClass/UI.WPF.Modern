@@ -187,7 +187,10 @@ jobs:
 
       - name: Checkout community ToolbarPage tier candidate
         shell: pwsh
-        run: git clone --depth 1 --branch perf/defer-toolbar-settings-page-binding https://github.com/InkCanvasForClass/community.git community
+        run: |
+          git clone --depth 1 --branch net6 https://github.com/InkCanvasForClass/community.git community
+          git -C community fetch --depth 1 origin pull/909/head
+          git -C community checkout FETCH_HEAD
 
       - name: Build and benchmark official NuGet versus repository source
         shell: pwsh
