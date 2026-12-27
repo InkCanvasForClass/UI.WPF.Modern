@@ -1,0 +1,16 @@
+<Window x:Class="NavigationViewVirtualizationExperiment.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="NavigationView virtualization experiment"
+        Width="1100"
+        Height="760"
+        WindowStartupLocation="CenterScreen"
+        ShowInTaskbar="False">
+    <Grid>
+        <TextBlock x:Name="StatusText"
+                   Margin="24"
+                   VerticalAlignment="Center"
+                   HorizontalAlignment="Center"
+                   Text="Running controlled NavigationView virtualization experiment..." />
+    </Grid>
+</Window>
