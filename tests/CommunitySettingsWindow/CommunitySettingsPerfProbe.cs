@@ -291,11 +291,15 @@ internal static class CommunitySettingsPerfProbe
                 if (priority == "Send" || priority == "Normal" || priority == "Input" ||
                     priority == "Loaded" || priority == "DataBind")
                 {
-                    _postingStackSamplesByPriority.TryGetValue(priority, out var stackSamples);
+                    // Quota is scoped to each posted phase and priority. A single startup
+                    // phase must not consume the entire Normal/DataBind stack budget before
+                    // page constructors begin scheduling their own WPF work.
+                    var samplingKey = postedPhase + "|" + priority;
+                    _postingStackSamplesByPriority.TryGetValue(samplingKey, out var stackSamples);
                     if (stackSamples < MaxPostingStackSamplesPerPriority)
                     {
                         timing.PostingStack = new StackTrace(2, false).ToString();
-                        _postingStackSamplesByPriority[priority] = stackSamples + 1;
+                        _postingStackSamplesByPriority[samplingKey] = stackSamples + 1;
                     }
                 }
 
