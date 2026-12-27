@@ -152,7 +152,7 @@ function Install-SettingsWindowInstrumentation {
         },
         @{
             Old = "                    DeviceIdentifier.RecordAppLaunch();" + $nl + "                    var systemVersion = DeviceIdentifier.GetSystemVersion();"
-            New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredTelemetry"))' + $nl + "                    {" + $nl + "                        DeviceIdentifier.RecordAppLaunch();" + $nl + "                        var systemVersion = DeviceIdentifier.GetSystemVersion();" + $nl + "                        LogHelper.WriteLogToFile($" + '"App | 系统版本: {systemVersion}"' + ");" + $nl + "                        LogHelper.WriteLogToFile($" + '"App | 设备ID: {DeviceIdentifier.GetDeviceId()}"' + ");" + $nl + "                        LogHelper.WriteLogToFile($" + '"App | 使用频率: {DeviceIdentifier.GetUsageFrequency()}"' + ");" + $nl + "                        LogHelper.WriteLogToFile($" + '"App | 更新优先级: {DeviceIdentifier.GetUpdatePriority()}"' + ");" + $nl + "                    }"
+            New = "                    string systemVersion;" + $nl + '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredTelemetry"))' + $nl + "                    {" + $nl + "                        DeviceIdentifier.RecordAppLaunch();" + $nl + "                        systemVersion = DeviceIdentifier.GetSystemVersion();" + $nl + "                    }"
         }
     )
     foreach ($replacement in $appReplacements) {
