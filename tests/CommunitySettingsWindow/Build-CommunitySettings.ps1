@@ -72,17 +72,115 @@ function Install-SettingsWindowInstrumentation {
     $source = [System.IO.File]::ReadAllText($script:settingsWindowSourcePath).Replace(([string][char]13 + [char]10), [string][char]10)
     $nl = [string][char]10
     $replacements = @(
-        @{ Old = "            InitializeComponent();"; New = '            global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.Measure("settingsWindowInitializeComponent", InitializeComponent);' },
+        @{ Old = "            InitializeComponent();"; New = '            global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.MeasureInitializeComponent(this, InitializeComponent);' },
         @{ Old = "        public void NavigateToPage(string pageTag, Ink_Canvas.Plugins.PluginInfo pluginInfo = null)" + $nl + "        {"; New = "        public void NavigateToPage(string pageTag, Ink_Canvas.Plugins.PluginInfo pluginInfo = null)" + $nl + "        {" + $nl + '            using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("navigateToPage", pageTag);' },
+        @{ Old = "                    cachedPage = Activator.CreateInstance(pageType);"; New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("navigatePageCreate", pageTag))' + $nl + "                    {" + $nl + "                        cachedPage = Activator.CreateInstance(pageType);" + $nl + "                    }" },
         @{ Old = "        private void OnRootFrameNavigated(object sender, NavigationEventArgs e)" + $nl + "        {"; New = "        private void OnRootFrameNavigated(object sender, NavigationEventArgs e)" + $nl + "        {" + $nl + '            using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("onRootFrameNavigated", (e.Content?.GetType().Name ?? "unknown") + "|isNavigating=" + _isNavigating);' },
-        @{ Old = "        private async System.Threading.Tasks.Task PreloadAllPagesAsync()" + $nl + "        {"; New = "        private async System.Threading.Tasks.Task PreloadAllPagesAsync()" + $nl + "        {" + $nl + '            using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginPreloadScope();' }
+        @{ Old = "                SetMaxSizeAndCenter();"; New = '                using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupSetMaxSizeAndCenter"))' + $nl + "                {" + $nl + "                    SetMaxSizeAndCenter();" + $nl + "                }" },
+        @{ Old = "                RegisterDpiChangedListener();"; New = '                using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupRegisterDpiChangedListener"))' + $nl + "                {" + $nl + "                    RegisterDpiChangedListener();" + $nl + "                }" },
+        @{ Old = '                        NavigateToPage("HomePage");'; New = '                        using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupNavigateHomePage"))' + $nl + "                        {" + $nl + '                            NavigateToPage("HomePage");' + $nl + "                        }" },
+        @{ Old = "                        LoadPluginSettingsPages();"; New = '                        using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupLoadPluginSettingsPages"))' + $nl + "                        {" + $nl + "                            LoadPluginSettingsPages();" + $nl + "                        }" },
+        @{ Old = "                        UpdateUpdateBadgeVisibility();"; New = '                        using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupUpdateUpdateBadgeVisibility"))' + $nl + "                        {" + $nl + "                            UpdateUpdateBadgeVisibility();" + $nl + "                        }" },
+        @{ Old = "                        UpdateAnnouncementUnreadBadge();"; New = '                        using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupUpdateAnnouncementUnreadBadge"))' + $nl + "                        {" + $nl + "                            UpdateAnnouncementUnreadBadge();" + $nl + "                        }" },
+        @{ Old = "                        Ink_Canvas.Helpers.LocalizationHelper.BindToggleSwitchesInWindow(this);"; New = '                        using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupBindToggleSwitchLocalization"))' + $nl + "                        {" + $nl + "                            Ink_Canvas.Helpers.LocalizationHelper.BindToggleSwitchesInWindow(this);" + $nl + "                        }" },
+        @{ Old = "                rootFrame.Navigate(cachedPage);"; New = '                using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("navigateFrame", pageTag))' + $nl + "                {" + $nl + "                    rootFrame.Navigate(cachedPage);" + $nl + "                }" },
+        @{ Old = "        private async System.Threading.Tasks.Task PreloadAllPagesAsync()" + $nl + "        {"; New = "        private async System.Threading.Tasks.Task PreloadAllPagesAsync()" + $nl + "        {" + $nl + '            using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginPreloadScope();' },
+        @{ Old = "            await System.Threading.Tasks.Task.Delay(1000);"; New = "            await System.Threading.Tasks.Task.Delay(1000);" + $nl + '            global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.MarkPreloadWaitCompleted();' },
+        @{ Old = "                            var page = Activator.CreateInstance(type);" + $nl + "                            _pages[tag] = page;"; New = '                            using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginPreloadPageScope(tag, type))' + $nl + "                            {" + $nl + "                                var page = Activator.CreateInstance(type);" + $nl + "                                _pages[tag] = page;" + $nl + "                            }" }
     )
     foreach ($replacement in $replacements) {
         if (-not $source.Contains($replacement.Old)) { throw "Instrumentation anchor not found: $($replacement.Old.Split([char]10)[0])" }
         $source = $source.Replace($replacement.Old, $replacement.New)
     }
     [System.IO.File]::WriteAllText($script:settingsWindowSourcePath, $source, [System.Text.UTF8Encoding]::new($false))
-    Write-Output "Temporarily instrumented production SettingsWindow; original source will be restored in finally."
+
+    # Attribute the remaining ToolbarPage DataBindEngine work to the two likely entry points:
+    # constructing its XAML tree and resolving the AvailableItems ItemsSource binding.
+    $script:toolbarPageSourcePath = Join-Path $CommunityRoot "Ink Canvas\Windows\SettingsViews\Pages\ToolbarPage.xaml.cs"
+    if (-not (Test-Path -LiteralPath $script:toolbarPageSourcePath -PathType Leaf)) { throw "Could not find production ToolbarPage source." }
+    $script:originalToolbarPageSourceBytes = [System.IO.File]::ReadAllBytes($script:toolbarPageSourcePath)
+    $toolbarSource = [System.IO.File]::ReadAllText($script:toolbarPageSourcePath).Replace(([string][char]13 + [char]10), [string][char]10)
+    $toolbarReplacements = @(
+        @{
+            Old = "        public IReadOnlyList<IToolbarItem> AvailableItems => ToolbarRegistry.Discover()" + $nl + '            .Where(i => i.Id != "builtin.videoBooth")' + $nl + "            .ToList();"
+            New = "        public IReadOnlyList<IToolbarItem> AvailableItems" + $nl + "        {" + $nl + "            get" + $nl + "            {" + $nl + '                using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("toolbarAvailableItems");' + $nl + "                return ToolbarRegistry.Discover()" + $nl + '                    .Where(i => i.Id != "builtin.videoBooth")' + $nl + "                    .ToList();" + $nl + "            }" + $nl + "        }"
+        },
+        @{
+            Old = "            GroupDropHandler = new GroupChildrenDropHandler(this);" + $nl + "            InitializeComponent();" + $nl + "            DataContext = this;"
+            New = "            GroupDropHandler = new GroupChildrenDropHandler(this);" + $nl + '            using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("toolbarInitializeComponent"))' + $nl + "            {" + $nl + "                InitializeComponent();" + $nl + "            }" + $nl + '            using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("toolbarSetDataContext"))' + $nl + "            {" + $nl + "                DataContext = this;" + $nl + "            }"
+        }
+    )
+    foreach ($replacement in $toolbarReplacements) {
+        if (-not $toolbarSource.Contains($replacement.Old)) { throw "ToolbarPage instrumentation anchor not found: $($replacement.Old.Split([char]10)[0])" }
+        $toolbarSource = $toolbarSource.Replace($replacement.Old, $replacement.New)
+    }
+    [System.IO.File]::WriteAllText($script:toolbarPageSourcePath, $toolbarSource, [System.Text.UTF8Encoding]::new($false))
+
+    # Attribute startup work that overlaps SettingsWindow's initial one-second preload wait.
+    $script:appSourcePath = Join-Path $CommunityRoot "Ink Canvas\App.xaml.cs"
+    if (-not (Test-Path -LiteralPath $script:appSourcePath -PathType Leaf)) { throw "Could not find production App source." }
+    $script:originalAppSourceBytes = [System.IO.File]::ReadAllBytes($script:appSourcePath)
+    $appSource = [System.IO.File]::ReadAllText($script:appSourcePath).Replace(([string][char]13 + [char]10), [string][char]10)
+    $appReplacements = @(
+        @{
+            Old = "                    await IACoreDllExtractor.ExtractIACoreDllsAsync();"
+            New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredIACoreExtraction"))' + $nl + "                    {" + $nl + "                        await IACoreDllExtractor.ExtractIACoreDllsAsync();" + $nl + "                    }"
+        },
+        @{
+            Old = "                        bool ipcStarted = IpcIACoreClient.Instance.Start();"
+            New = '                        bool ipcStarted;' + $nl + '                        using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredIpcHelperStart"))' + $nl + "                        {" + $nl + "                            ipcStarted = IpcIACoreClient.Instance.Start();" + $nl + "                        }"
+        },
+        @{
+            Old = "                    FileAssociationManager.RegisterFileAssociation();" + $nl + "                    FileAssociationManager.ShowFileAssociationStatus();"
+            New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredFileAssociation"))' + $nl + "                    {" + $nl + "                        FileAssociationManager.RegisterFileAssociation();" + $nl + "                        FileAssociationManager.ShowFileAssociationStatus();" + $nl + "                    }"
+        },
+        @{
+            Old = "                    FileAssociationManager.StartIpcListener();"
+            New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredIpcListener"))' + $nl + "                    {" + $nl + "                        FileAssociationManager.StartIpcListener();" + $nl + "                    }"
+        },
+        @{
+            Old = "                    Helpers.UploadHelper.Initialize();"
+            New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredUploadHelper"))' + $nl + "                    {" + $nl + "                        Helpers.UploadHelper.Initialize();" + $nl + "                    }"
+        },
+        @{
+            Old = "                    PluginManager.Instance.InitializeAdvancedServices(PluginMarketService.Instance);" + $nl + "                    await PluginManager.Instance.LoadAllAsync();"
+            New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredPluginServiceInit"))' + $nl + "                    {" + $nl + "                        PluginManager.Instance.InitializeAdvancedServices(PluginMarketService.Instance);" + $nl + "                    }" + $nl + '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredPluginLoad"))' + $nl + "                    {" + $nl + "                        await PluginManager.Instance.LoadAllAsync();" + $nl + "                    }"
+        },
+        @{
+            Old = "                    await Dispatcher.InvokeAsync(() =>" + $nl + "                    {" + $nl + "                        if (Current.MainWindow is MainWindow window)" + $nl + "                            window.RebuildToolbar();" + $nl + "                    }, DispatcherPriority.Loaded);"
+            New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredToolbarRebuild"))' + $nl + "                    {" + $nl + "                        await Dispatcher.InvokeAsync(() =>" + $nl + "                        {" + $nl + "                            if (Current.MainWindow is MainWindow window)" + $nl + "                                window.RebuildToolbar();" + $nl + "                        }, DispatcherPriority.Loaded);" + $nl + "                    }"
+        },
+        @{
+            Old = "                    DeviceIdentifier.RecordAppLaunch();" + $nl + "                    var systemVersion = DeviceIdentifier.GetSystemVersion();"
+            New = "                    string systemVersion;" + $nl + '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredTelemetry"))' + $nl + "                    {" + $nl + "                        DeviceIdentifier.RecordAppLaunch();" + $nl + "                        systemVersion = DeviceIdentifier.GetSystemVersion();" + $nl + "                    }"
+        }
+    )
+    foreach ($replacement in $appReplacements) {
+        if (-not $appSource.Contains($replacement.Old)) { throw "App startup instrumentation anchor not found: $($replacement.Old.Split([char]10)[0])" }
+        $appSource = $appSource.Replace($replacement.Old, $replacement.New)
+    }
+    [System.IO.File]::WriteAllText($script:appSourcePath, $appSource, [System.Text.UTF8Encoding]::new($false))
+
+    $script:uriHandlerSourcePath = Join-Path $CommunityRoot "Ink Canvas\MainWindow_cs\MW_UriHandler.cs"
+    if (-not (Test-Path -LiteralPath $script:uriHandlerSourcePath -PathType Leaf)) { throw "Could not find production URI handler source." }
+    $script:originalUriHandlerSourceBytes = [System.IO.File]::ReadAllBytes($script:uriHandlerSourcePath)
+    $uriSource = [System.IO.File]::ReadAllText($script:uriHandlerSourcePath).Replace(([string][char]13 + [char]10), [string][char]10)
+    $uriReplacements = @(
+        @{
+            Old = "                                ni.IsExpanded = true;"
+            New = '                                using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupUriExpandNavigationGroup"))' + $nl + "                                {" + $nl + "                                    ni.IsExpanded = true;" + $nl + "                                }"
+        },
+        @{
+            Old = "                    navView.SelectedItem = navItem;"
+            New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupUriSelectNavigationItem"))' + $nl + "                    {" + $nl + "                        navView.SelectedItem = navItem;" + $nl + "                    }"
+        }
+    )
+    foreach ($replacement in $uriReplacements) {
+        if (-not $uriSource.Contains($replacement.Old)) { throw "URI startup instrumentation anchor not found: $($replacement.Old.Split([char]10)[0])" }
+        $uriSource = $uriSource.Replace($replacement.Old, $replacement.New)
+    }
+    [System.IO.File]::WriteAllText($script:uriHandlerSourcePath, $uriSource, [System.Text.UTF8Encoding]::new($false))
+    Write-Output "Temporarily instrumented SettingsWindow, ToolbarPage, App deferred startup, and URI navigation; all originals will be restored in finally."
 }
 
 function Read-PerfEvents([string]$Path) {
@@ -107,7 +205,7 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
     New-Item -ItemType Directory -Path $configDirectory -Force | Out-Null
     [System.IO.File]::WriteAllText(
         (Join-Path $configDirectory "Settings.json"),
-        '{"advanced":{"isEnableUriScheme":true}}',
+        '{"advanced":{"isEnableUriScheme":true},"startup":{"hasShownOobe":true}}',
         [System.Text.UTF8Encoding]::new($false))
 
     $eventsPath = Join-Path $runtimeRoot "settings-performance.jsonl"
@@ -142,7 +240,10 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
         while ([DateTime]::UtcNow -lt $deadline) {
             Start-Sleep -Milliseconds 250
             $events = @(Read-PerfEvents -Path $eventsPath)
-            if (($events.Event -contains "targetPageSecondRendering") -and ($events.Event -contains "settingsWindowContentRendered") -and ($events.Event -contains "preloadAllPagesAsyncCompleted")) { break }
+            if (($events.Event -contains "targetPageSecondRendering") -and
+                ($events.Event -contains "settingsWindowContentRendered") -and
+                ($events.Event -contains "preloadAllPagesAsyncCompleted") -and
+                ($events.Event -contains "probeEventsFlushed")) { break }
 
             $process.Refresh()
             if ($process.HasExited) {
@@ -154,9 +255,11 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
             $observed = ($events | ForEach-Object { $_.Event }) -join ", "
             throw "The ICC startup probe did not initialize for $Variant. Events: [$observed]. Runtime: $runtimeRoot"
         }
-        if ($events.Event -notcontains "targetPageSecondRendering" -or $events.Event -notcontains "preloadAllPagesAsyncCompleted") {
+        if ($events.Event -notcontains "targetPageSecondRendering" -or
+            $events.Event -notcontains "preloadAllPagesAsyncCompleted" -or
+            $events.Event -notcontains "probeEventsFlushed") {
             $observed = ($events | ForEach-Object { $_.Event }) -join ", "
-            throw "Timed out waiting for page render and preload completion for '$PageTag' in $Variant ICC. Events: [$observed]. Runtime: $runtimeRoot"
+            throw "Timed out waiting for page render, preload completion, and buffered event flush for '$PageTag' in $Variant ICC. Events: [$observed]. Runtime: $runtimeRoot"
         }
 
         $times = @{}
@@ -193,6 +296,8 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
             PageLoadedToFirstLayoutMs = [Math]::Round($times["targetPageFirstLayoutUpdated"] - $times["targetPageLoaded"], 3)
             PageLoadedToFirstRenderingMs = [Math]::Round($times["targetPageFirstRendering"] - $times["targetPageLoaded"], 3)
             InitializeComponentMs = [double]$initializeMeasurement.DurationMilliseconds
+            ResourceInventoryBeforeCaptureMs = [double]$initializeMeasurement.ResourceInventoryBeforeCaptureMs
+            ResourceInventoryAfterCaptureMs = [double]$initializeMeasurement.ResourceInventoryAfterCaptureMs
             NavigateToPageMs = [double]$navigateMeasurement.DurationMilliseconds
             OnRootFrameNavigatedMs = [double]$rootFrameFull.DurationMilliseconds
             OnRootFrameNavigatedDetail = [string]$rootFrameFull.Detail
@@ -202,6 +307,70 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
             PreloadDispatcherLagAverageMs = [double]$preloadMeasurement.DispatcherLagAverageMs
             PreloadDispatcherLagP95Ms = [double]$preloadMeasurement.DispatcherLagP95Ms
             PreloadDispatcherLagMaxMs = [double]$preloadMeasurement.DispatcherLagMaxMs
+            NavigatePageCreateMs = [double](($events | Where-Object Event -eq "navigatePageCreateCompleted" | Select-Object -First 1).DurationMilliseconds)
+            NavigateFrameMs = [double](($events | Where-Object Event -eq "navigateFrameCompleted" | Select-Object -First 1).DurationMilliseconds)
+            StartupPhaseTimings = @($events | Where-Object { $_.Event -like "startup*Completed" } | ForEach-Object {
+                [pscustomobject]@{ Phase = $_.Event -replace "Completed$", ""; DurationMs = [double]$_.DurationMilliseconds }
+            })
+            InitializeComponentResourceInventory = [pscustomobject]@{
+                ResourceDictionariesBefore = [int]$initializeMeasurement.ResourceDictionariesBefore
+                ResourceDictionariesAfter = [int]$initializeMeasurement.ResourceDictionariesAfter
+                ResourceKeysBefore = [int]$initializeMeasurement.ResourceKeysBefore
+                ResourceKeysAfter = [int]$initializeMeasurement.ResourceKeysAfter
+                ImplicitStylesBefore = [int]$initializeMeasurement.ImplicitStylesBefore
+                ImplicitStylesAfter = [int]$initializeMeasurement.ImplicitStylesAfter
+                MergedDictionariesAfter = [int]$initializeMeasurement.MergedDictionariesAfter
+            }
+            PreloadPageTimings = @($events | Where-Object Event -eq "preloadPageCreateCompleted" | ForEach-Object {
+                $parts = ([string]$_.Detail).Split("|", 2)
+                [pscustomobject]@{ Tag = $parts[0]; Type = if ($parts.Count -gt 1) { $parts[1] } else { "" }; DurationMs = [double]$_.DurationMilliseconds }
+            })
+            ToolbarPageStageTimings = @($events | Where-Object {
+                $_.Event -eq "toolbarInitializeComponentCompleted" -or
+                $_.Event -eq "toolbarSetDataContextCompleted" -or
+                $_.Event -eq "toolbarAvailableItemsCompleted"
+            } | ForEach-Object {
+                [pscustomobject]@{
+                    Event = [string]$_.Event
+                    DurationMs = [double]$_.DurationMilliseconds
+                    Detail = [string]$_.Detail
+                }
+            })
+            PreloadDispatcherLagEvents = @($events | Where-Object Event -eq "preloadDispatcherLag" | ForEach-Object {
+                [pscustomobject]@{ Page = $_.Detail; LagMs = [double]$_.DurationMilliseconds; ElapsedMs = [double]$_.ElapsedMilliseconds }
+            })
+            PreloadInitialWaitMs = [double](($events | Where-Object Event -eq "preloadInitialWaitCompleted" | Select-Object -First 1).DurationMilliseconds)
+            PreloadDispatcherOperationCounts = [pscustomobject]@{
+                Posted = [int]$preloadMeasurement.DispatcherOperationsPosted
+                Started = [int]$preloadMeasurement.DispatcherOperationsStarted
+                StartedWithoutPost = [int]$preloadMeasurement.DispatcherOperationsStartedWithoutPostEvent
+                Completed = [int]$preloadMeasurement.DispatcherOperationsCompleted
+                CompletedWithoutPost = [int]$preloadMeasurement.DispatcherOperationsCompletedWithoutPostEvent
+                CompletedWithoutStart = [int]$preloadMeasurement.DispatcherOperationsCompletedWithoutStartEvent
+                Aborted = [int]$preloadMeasurement.DispatcherOperationsAborted
+                PendingAtEnd = [int]$preloadMeasurement.DispatcherOperationsPendingAtEnd
+            }
+            PreloadDispatcherOperationSummary = @($preloadMeasurement.DispatcherOperationSummary)
+            PreloadDispatcherSlowOperations = @($events | Where-Object {
+                $_.Event -eq "preloadDispatcherOperationSlow" -or
+                $_.Event -eq "preloadDispatcherOperationCompletedWithoutStart"
+            } | ForEach-Object {
+                $isSlow = $_.Event -eq "preloadDispatcherOperationSlow"
+                [pscustomobject]@{
+                    Event = [string]$_.Event
+                    OperationId = [int]$_.OperationId
+                    OperationStatus = if ($isSlow) { [string]$_.OperationStatus } else { "CompletedWithoutStartEvent" }
+                    PostedPhase = [string]$_.PostedPhase
+                    StartedPhase = [string]$_.StartedPhase
+                    Priority = [string]$_.Priority
+                    QueueWaitMs = if ($null -ne $_.QueueWaitMs) { [double]$_.QueueWaitMs } else { 0.0 }
+                    InactiveDeferredMs = if ($null -ne $_.InactiveDeferredMs) { [double]$_.InactiveDeferredMs } else { 0.0 }
+                    ExecutionMs = if ($null -ne $_.ExecutionMs) { [double]$_.ExecutionMs } else { 0.0 }
+                    StartedEventObserved = [bool]$_.StartedEventObserved
+                    PostingStack = [string]$_.PostingStack
+                    ElapsedMs = [double]$_.ElapsedMilliseconds
+                }
+            })
             RuntimeDirectory = $runtimeRoot
             RawEvents = $rawPath
         }
@@ -217,6 +386,14 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
         $env:ICC_SETTINGS_PERF_OUTPUT = $oldOutput
         $env:ICC_SETTINGS_PERF_PAGE = $oldPage
     }
+}
+
+function Get-GitRevision([string]$Root) {
+    $revision = @(& git -C $Root rev-parse HEAD 2>$null)
+    if ($revision.Count -gt 0 -and -not [string]::IsNullOrWhiteSpace([string]$revision[0])) {
+        return [string]$revision[0]
+    }
+    return "unknown"
 }
 
 function Get-Median([double[]]$Values) {
@@ -250,14 +427,30 @@ if (-not (Test-Path -LiteralPath $targetsPath -PathType Leaf)) { throw "Missing 
 $originalLockFiles = @{}
 $settingsWindowSourcePath = Join-Path $CommunityRoot "Ink Canvas\Windows\SettingsViews\SettingsWindow.xaml.cs"
 $originalSettingsWindowSourceBytes = $null
+$toolbarPageSourcePath = Join-Path $CommunityRoot "Ink Canvas\Windows\SettingsViews\Pages\ToolbarPage.xaml.cs"
+$originalToolbarPageSourceBytes = $null
+$script:appSourcePath = Join-Path $CommunityRoot "Ink Canvas\App.xaml.cs"
+$script:originalAppSourceBytes = $null
+$script:uriHandlerSourcePath = Join-Path $CommunityRoot "Ink Canvas\MainWindow_cs\MW_UriHandler.cs"
+$script:originalUriHandlerSourceBytes = $null
 Get-ChildItem -LiteralPath $CommunityRoot -Filter "packages.lock.json" -File -Recurse |
     ForEach-Object { $originalLockFiles[$_.FullName] = [System.IO.File]::ReadAllBytes($_.FullName) }
 
 try {
 Install-SettingsWindowInstrumentation
 $originalSettingsWindowSourceBytes = $script:originalSettingsWindowSourceBytes
-$branch = (& git -C $CommunityRoot branch --show-current 2>$null).Trim()
-if ($branch -and $branch -ne "net6") {
+$toolbarPageSourcePath = $script:toolbarPageSourcePath
+$originalToolbarPageSourceBytes = $script:originalToolbarPageSourceBytes
+$branchOutput = @(& git -C $CommunityRoot branch --show-current 2>$null)
+$branch = if ($branchOutput.Count -gt 0) { [string]$branchOutput[0] } else { "" }
+if ([string]::IsNullOrWhiteSpace($branch)) {
+    # PR candidate checkouts use FETCH_HEAD and are intentionally detached.
+    # Avoid calling instance methods on empty command output.
+    $revisionOutput = @(& git -C $CommunityRoot rev-parse --short HEAD 2>$null)
+    $shortRevision = if ($revisionOutput.Count -gt 0) { [string]$revisionOutput[0] } else { "unknown" }
+    $branch = "detached@$shortRevision"
+}
+if ($branch -ne "net6" -and -not $branch.StartsWith("detached@", [StringComparison]::Ordinal)) {
     Write-Warning "Selected checkout is on '$branch', not 'net6'; building its current working tree."
 }
 
@@ -312,9 +505,14 @@ $metricNames = @(
     "PageLoadedToFirstLayoutMs",
     "PageLoadedToFirstRenderingMs",
     "InitializeComponentMs",
+    "ResourceInventoryBeforeCaptureMs",
+    "ResourceInventoryAfterCaptureMs",
     "NavigateToPageMs",
+    "NavigatePageCreateMs",
+    "NavigateFrameMs",
     "OnRootFrameNavigatedMs",
     "PreloadAllPagesAsyncMs",
+    "PreloadInitialWaitMs",
     "PreloadDispatcherLagAverageMs",
     "PreloadDispatcherLagP95Ms",
     "PreloadDispatcherLagMaxMs"
@@ -356,14 +554,115 @@ $report = [pscustomobject]@{
     GeneratedAtUtc = [DateTime]::UtcNow.ToString("o")
     CommunityRoot = $CommunityRoot
     CommunityBranch = $branch
-    CommunityRevision = (& git -C $CommunityRoot rev-parse HEAD 2>$null).Trim()
-    UiWpfModernRevision = (& git -C $uiRepositoryRoot rev-parse HEAD 2>$null).Trim()
+    CommunityRevision = Get-GitRevision -Root $CommunityRoot
+    UiWpfModernRevision = Get-GitRevision -Root $uiRepositoryRoot
     OfficialPackageId = "iNKORE.UI.WPF.Modern"
     OfficialPackageVersion = $resolvedOfficialVersion
     TargetPage = $PageTag
     IterationsPerVariant = $Iterations
-    TimingOrigin = "Probe module initialization; temporary source scopes measure SettingsWindow methods; preload Dispatcher heartbeat samples at Input priority every 16ms"
+    TimingOrigin = "Probe module initialization; temporary source scopes measure SettingsWindow methods; preload uses a 16ms Input heartbeat and Dispatcher.Hooks to capture operation queue wait and execution duration by priority and phase"
     Samples = $samples
+    PreloadPageSummary = @(
+        $samples | ForEach-Object {
+            $variant = $_.Variant
+            $_.PreloadPageTimings | ForEach-Object {
+                [pscustomobject]@{ Variant = $variant; Tag = $_.Tag; Type = $_.Type; DurationMs = $_.DurationMs }
+            }
+        } |
+        Group-Object { "$($_.Variant)|$($_.Tag)" } | ForEach-Object {
+            $durations = @($_.Group | ForEach-Object { [double]$_.DurationMs })
+            [pscustomobject]@{
+                Variant = ($_.Group | Select-Object -First 1).Variant
+                Tag = ($_.Group | Select-Object -First 1).Tag
+                Type = ($_.Group | Select-Object -First 1).Type
+                SampleCount = $durations.Count
+                MedianMs = Get-Median -Values $durations
+                MeanMs = if ($durations.Count) { [Math]::Round(($durations | Measure-Object -Average).Average, 3) } else { 0 }
+                MaxMs = if ($durations.Count) { [Math]::Round(($durations | Measure-Object -Maximum).Maximum, 3) } else { 0 }
+            }
+        } | Sort-Object MedianMs -Descending
+    )
+    ToolbarPageStageSummary = @(
+        $samples | ForEach-Object {
+            $variant = $_.Variant
+            $_.ToolbarPageStageTimings | ForEach-Object {
+                [pscustomobject]@{ Variant = $variant; Event = $_.Event; DurationMs = [double]$_.DurationMs; Detail = $_.Detail }
+            }
+        } |
+        Group-Object { "$($_.Variant)|$($_.Event)" } | ForEach-Object {
+            $durations = @($_.Group | ForEach-Object { [double]$_.DurationMs })
+            [pscustomobject]@{
+                Variant = ($_.Group | Select-Object -First 1).Variant
+                Event = ($_.Group | Select-Object -First 1).Event
+                SampleCount = $durations.Count
+                MedianMs = Get-Median -Values $durations
+                MeanMs = if ($durations.Count) { [Math]::Round(($durations | Measure-Object -Average).Average, 3) } else { 0 }
+                MaxMs = if ($durations.Count) { [Math]::Round(($durations | Measure-Object -Maximum).Maximum, 3) } else { 0 }
+            }
+        }
+    )
+    PreloadDispatcherLagEvents = @($samples | ForEach-Object { $_.PreloadDispatcherLagEvents })
+    PreloadDispatcherOperationSummary = @($samples | ForEach-Object {
+        $variant = $_.Variant
+        $_.PreloadDispatcherOperationSummary | ForEach-Object {
+            [pscustomobject]@{
+                Variant = $variant
+                PostedPhase = $_.PostedPhase
+                StartedPhase = $_.StartedPhase
+                Priority = $_.Priority
+                Count = [int]$_.Count
+                CompletedWithoutStartEventCount = [int]$_.CompletedWithoutStartEventCount
+                QueueWaitP95Ms = [double]$_.QueueWaitP95Ms
+                QueueWaitMaxMs = [double]$_.QueueWaitMaxMs
+                InactiveDeferredP95Ms = [double]$_.InactiveDeferredP95Ms
+                InactiveDeferredMaxMs = [double]$_.InactiveDeferredMaxMs
+                ExecutionP95Ms = [double]$_.ExecutionP95Ms
+                ExecutionMaxMs = [double]$_.ExecutionMaxMs
+            }
+        }
+    })
+    PreloadDispatcherOperationCounts = @($samples | ForEach-Object {
+        [pscustomobject]@{
+            Variant = $_.Variant
+            Iteration = $_.Iteration
+            Posted = [int]$_.PreloadDispatcherOperationCounts.Posted
+            Started = [int]$_.PreloadDispatcherOperationCounts.Started
+            StartedWithoutPost = [int]$_.PreloadDispatcherOperationCounts.StartedWithoutPost
+            Completed = [int]$_.PreloadDispatcherOperationCounts.Completed
+            CompletedWithoutPost = [int]$_.PreloadDispatcherOperationCounts.CompletedWithoutPost
+            CompletedWithoutStart = [int]$_.PreloadDispatcherOperationCounts.CompletedWithoutStart
+            Aborted = [int]$_.PreloadDispatcherOperationCounts.Aborted
+            PendingAtEnd = [int]$_.PreloadDispatcherOperationCounts.PendingAtEnd
+        }
+    })
+    PreloadDispatcherSlowOperations = @($samples | ForEach-Object {
+        $variant = $_.Variant
+        $iteration = $_.Iteration
+        $_.PreloadDispatcherSlowOperations | ForEach-Object {
+            [pscustomobject]@{
+                Variant = $variant
+                Iteration = $iteration
+                Event = $_.Event
+                OperationId = [int]$_.OperationId
+                OperationStatus = [string]$_.OperationStatus
+                PostedPhase = $_.PostedPhase
+                StartedPhase = $_.StartedPhase
+                Priority = $_.Priority
+                QueueWaitMs = [double]$_.QueueWaitMs
+                InactiveDeferredMs = [double]$_.InactiveDeferredMs
+                ExecutionMs = [double]$_.ExecutionMs
+                StartedEventObserved = [bool]$_.StartedEventObserved
+                PostingStack = [string]$_.PostingStack
+            }
+        }
+    })
+    StartupPhaseSummary = @(
+        $samples | ForEach-Object { $_.StartupPhaseTimings } |
+        Group-Object Phase | ForEach-Object {
+            $durations = @($_.Group | ForEach-Object { [double]$_.DurationMs })
+            [pscustomobject]@{ Phase = $_.Name; SampleCount = $durations.Count; MedianMs = Get-Median -Values $durations; MeanMs = if ($durations.Count) { [Math]::Round(($durations | Measure-Object -Average).Average, 3) } else { 0 }; MaxMs = if ($durations.Count) { [Math]::Round(($durations | Measure-Object -Maximum).Maximum, 3) } else { 0 } }
+        } | Sort-Object MedianMs -Descending
+    )
     Summary = $summary
     Comparison = $comparison
 }
@@ -380,11 +679,11 @@ $markdown = @(
     "- Page: $PageTag",
     "- Samples per variant: $Iterations",
     "- Each sample launches a fresh ICC process; run order alternates.",
-    "- InitializeComponentMs measures the production SettingsWindow XAML/resource initialization call.",
-    "- NavigateToPageMs includes page construction/cache lookup and Frame.Navigate.",
+    "- InitializeComponentMs measures only the production SettingsWindow XAML method; resource dictionary enumeration is timed separately as probe overhead.",
+    "- NavigateToPageMs includes page construction/cache lookup and Frame.Navigate; NavigatePageCreateMs and NavigateFrameMs split the cold path.",
     "- OnRootFrameNavigatedMs measures the navigation callback including selection traversal, scrolling setup and input-handler binding; detail records _isNavigating.",
-    "- PreloadAllPagesAsyncMs includes its initial 1-second delay and all page construction/yields.",
-    "- Preload Dispatcher lag is sampled with a 16ms Dispatcher Input-priority heartbeat; P95/max expose UI-thread queue contention.",
+    "- PreloadAllPagesAsyncMs includes its initial 1-second delay and all page construction/yields; PreloadInitialWaitMs ends when that delay continuation actually resumes on the Dispatcher.",
+    "- Preload Dispatcher lag is sampled with a 16ms Dispatcher Input-priority heartbeat. Dispatcher.Hooks separately records operation queue wait and execution duration by priority and the phase in which each operation was posted.",
     "- PageLoadedToFirstLayoutMs and PageLoadedToFirstRenderingMs include the page instance Loaded handler (settings population).",
     "- Window ContentRendered is a separate window-level milestone and may occur before or after target-page navigation.",
     "",
@@ -394,6 +693,91 @@ $markdown = @(
 foreach ($item in $comparison) {
     $markdown += "| $($item.Metric) | $($item.OfficialMedianMs) ms | $($item.SourceMedianMs) ms | $($item.SourceMinusOfficialMs) ms | $($item.SourceVsOfficialPercent)% |"
 }
+$markdown += @(
+    "",
+    "## Startup work before page preloading",
+    "",
+    "| Operation | Median | Mean | Max |",
+    "|---|---:|---:|---:|"
+)
+foreach ($item in $report.StartupPhaseSummary) {
+    $markdown += "| $($item.Phase) | $($item.MedianMs) ms | $($item.MeanMs) ms | $($item.MaxMs) ms |"
+}
+$markdown += @(
+    "",
+    "## ToolbarPage construction and ItemsSource binding",
+    "",
+    "These scopes separate XAML tree construction, DataContext attachment, and evaluation of the AvailableItems ItemsSource getter. They are temporary measurements injected into the source checkout and restored after each sample.",
+    "",
+    "| Variant | Stage | Samples | Median | Mean | Max |",
+    "|---|---|---:|---:|---:|---:|"
+)
+foreach ($item in $report.ToolbarPageStageSummary) {
+    $markdown += "| $($item.Variant) | $($item.Event) | $($item.SampleCount) | $($item.MedianMs) ms | $($item.MeanMs) ms | $($item.MaxMs) ms |"
+}
+$markdown += @(
+    "",
+    "## Dispatcher operation queue and execution attribution",
+    "",
+    "Queue wait measures only time spent at an eligible Dispatcher priority. Time spent at DispatcherPriority.Inactive is reported separately as Inactive Deferred; OperationPriorityChanged splits these intervals when an operation is promoted or demoted. Execution is OperationStarted to OperationCompleted. Operations completed without an observed OperationStarted hook are counted separately and excluded from execution-time calculations. Posted and started phases are both retained so operations crossing the preload-wait boundary are visible.",
+    "",
+    "| Variant | Posted phase | Started phase | Priority | Count | No start hook | Active queue P95/max | Inactive deferred P95/max | Execution P95/max |",
+    "|---|---|---|---:|---:|---:|---:|---:|---:|"
+)
+foreach ($item in $report.PreloadDispatcherOperationSummary) {
+    $markdown += "| $($item.Variant) | $($item.PostedPhase) | $($item.StartedPhase) | $($item.Priority) | $($item.Count) | $($item.CompletedWithoutStartEventCount) | $($item.QueueWaitP95Ms)/$($item.QueueWaitMaxMs) ms | $($item.InactiveDeferredP95Ms)/$($item.InactiveDeferredMaxMs) ms | $($item.ExecutionP95Ms)/$($item.ExecutionMaxMs) ms |"
+}
+$markdown += @(
+    "",
+    "## Dispatcher hook event accounting",
+    "",
+    "| Variant | Sample | Posted | Started | Started without post | Completed | Completed without post | Completed without start | Aborted | Pending |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
+)
+foreach ($item in $report.PreloadDispatcherOperationCounts) {
+    $markdown += "| $($item.Variant) | $($item.Iteration) | $($item.Posted) | $($item.Started) | $($item.StartedWithoutPost) | $($item.Completed) | $($item.CompletedWithoutPost) | $($item.CompletedWithoutStart) | $($item.Aborted) | $($item.PendingAtEnd) |"
+}
+$markdown += @(
+    "",
+    "## Slow Dispatcher operations (posting call sites)",
+    "",
+    "The sample config marks the first-run OOBE as already completed, so modal onboarding does not contaminate SettingsWindow measurements. Posting stacks are bounded caller-side samples, not delegate identities.",
+    "",
+    "| Variant | Sample | Operation ID | Priority | Operation status | Posted → started phase | Queue | Inactive | Execution | Posting call stack |",
+    "|---|---:|---:|---|---|---|---:|---:|---:|---|"
+)
+foreach ($item in @($report.PreloadDispatcherSlowOperations | Where-Object { -not [string]::IsNullOrWhiteSpace($_.PostingStack) } | Sort-Object { [Math]::Max([double]$_.QueueWaitMs, [Math]::Max([double]$_.InactiveDeferredMs, [double]$_.ExecutionMs)) } -Descending | Select-Object -First 30)) {
+    $stack = ([string]$item.PostingStack -replace '\r?\n', ' <- ')
+    if ($stack.Length -gt 220) { $stack = $stack.Substring(0, 217) + "..." }
+    $phase = "$($item.PostedPhase) → $($item.StartedPhase)"
+    $markdown += "| $($item.Variant) | $($item.Iteration) | $($item.OperationId) | $($item.Priority) | $($item.OperationStatus) | $phase | $($item.QueueWaitMs) ms | $($item.InactiveDeferredMs) ms | $($item.ExecutionMs) ms | $stack |"
+}
+$markdown += @(
+    "",
+    "## Slowest preloaded pages (constructor time)",
+    "",
+    "| Variant | Page | Median | Mean | Max |",
+    "|---|---|---:|---:|---:|"
+)
+foreach ($item in @($report.PreloadPageSummary | Sort-Object MedianMs -Descending | Select-Object -First 12)) {
+    $markdown += "| $($item.Variant) | $($item.Tag) | $($item.MedianMs) ms | $($item.MeanMs) ms | $($item.MaxMs) ms |"
+}
+$markdown += @(
+    "",
+    "## SettingsWindow resource inventory",
+    "",
+    "The per-sample JSON records resource dictionary/key counts and implicit-style counts before and after InitializeComponent. These are inventory counts, not per-dictionary load timings.",
+    "",
+    "| Variant | Inventory before capture median/max | Inventory after capture median/max |",
+    "|---|---:|---:|"
+)
+foreach ($variant in @("official", "source")) {
+    $items = @($samples | Where-Object Variant -eq $variant)
+    $before = @($items | ForEach-Object { [double]$_.ResourceInventoryBeforeCaptureMs })
+    $after = @($items | ForEach-Object { [double]$_.ResourceInventoryAfterCaptureMs })
+    $markdown += "| $variant | $(Get-Median -Values $before) / $(($before | Measure-Object -Maximum).Maximum) ms | $(Get-Median -Values $after) / $(($after | Measure-Object -Maximum).Maximum) ms |"
+}
+$markdown += ""
 $markdown | Set-Content -LiteralPath $markdownPath -Encoding UTF8
 
 Write-Step "Performance summary (median / mean / min / max; milliseconds)"
@@ -418,6 +802,9 @@ finally {
         }
 
     if ($null -ne $originalSettingsWindowSourceBytes -and (Test-Path -LiteralPath $settingsWindowSourcePath)) { [System.IO.File]::WriteAllBytes($settingsWindowSourcePath, $originalSettingsWindowSourceBytes) }
+    if ($null -ne $originalToolbarPageSourceBytes -and (Test-Path -LiteralPath $toolbarPageSourcePath)) { [System.IO.File]::WriteAllBytes($toolbarPageSourcePath, $originalToolbarPageSourceBytes) }
+    if ($null -ne $script:originalAppSourceBytes -and (Test-Path -LiteralPath $script:appSourcePath)) { [System.IO.File]::WriteAllBytes($script:appSourcePath, $script:originalAppSourceBytes) }
+    if ($null -ne $script:originalUriHandlerSourceBytes -and (Test-Path -LiteralPath $script:uriHandlerSourcePath)) { [System.IO.File]::WriteAllBytes($script:uriHandlerSourcePath, $script:originalUriHandlerSourceBytes) }
 
     foreach ($lockPath in $originalLockFiles.Keys) {
         [System.IO.File]::WriteAllBytes($lockPath, $originalLockFiles[$lockPath])
