@@ -38,7 +38,7 @@ bytes in a `finally` block, including when a build or sample fails.
 
 The benchmark records:
 
-- `settingsWindowInitializeComponent` — the synchronous `InitializeComponent()` call, covering SettingsWindow XAML construction and resource resolution.
+- `settingsWindowInitializeComponent` — only the production synchronous `InitializeComponent()` call. The resource dictionary/key/implicit-style inventory scans that run immediately before and after it are timed separately (`ResourceInventoryBeforeCaptureMs` / `ResourceInventoryAfterCaptureMs`) and are not charged to the XAML duration.
 - `navigateToPage` — page cache lookup/instantiation, plugin-page setup, and the `Frame.Navigate` call.
 - `onRootFrameNavigated` — the navigation callback, including NavigationView selection traversal, smooth-scrolling setup, and SettingsCard input-handler binding. The event detail records the `_isNavigating` flag so early-return callbacks are distinguishable from the full post-navigation path.
 - `preloadAllPagesAsync` — end-to-end async duration, including its intentional initial one-second delay, page construction, and dispatcher yields.
