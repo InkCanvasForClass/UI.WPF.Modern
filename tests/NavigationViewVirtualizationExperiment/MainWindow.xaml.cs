@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation.Peers;
@@ -150,6 +151,8 @@ public partial class MainWindow : Window
         var total = Stopwatch.StartNew();
         await WaitForFramesAsync(3);
         sample.TargetRepeaterCount = ApplyVirtualizationMode(navigationView, virtualizationEnabled);
+        if (sample.TargetRepeaterCount == 0)
+            throw new InvalidOperationException("Could not locate any of the five NavigationView template repeaters; the A/B switch was not applied.");
         await WaitForFramesAsync(2);
         sample.InitialRealizedNavigationItems = CountVisualDescendants<NavigationViewItem>(navigationView);
         sample.InitialStackLayoutCount = CountVisualDescendants<StackLayout>(navigationView);
