@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using iNKORE.UI.WPF.Modern.Controls;
+using iNKORE.UI.WPF.Modern.Controls.Primitives;
 
 namespace NavigationViewVirtualizationExperiment;
 
@@ -14,9 +15,9 @@ public partial class MainWindow : Window
 {
     private static readonly (int Groups, int Children)[] Workloads =
     {
-        (4, 20),
-        (8, 50),
-        (12, 100)
+        (24, 20),
+        (80, 30),
+        (200, 40)
     };
 
     private const int MeasuredIterations = 5;
@@ -103,6 +104,7 @@ public partial class MainWindow : Window
         var navigationView = new NavigationView
         {
             IsPaneOpen = true,
+            PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
             Width = 360,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Stretch,
@@ -147,7 +149,7 @@ public partial class MainWindow : Window
 
         var total = Stopwatch.StartNew();
         await WaitForFramesAsync(3);
-        ApplyVirtualizationMode(navigationView, virtualizationEnabled);
+        sample.TargetRepeaterCount = ApplyVirtualizationMode(navigationView, virtualizationEnabled);
         await WaitForFramesAsync(2);
         sample.InitialRealizedNavigationItems = CountVisualDescendants<NavigationViewItem>(navigationView);
         sample.InitialStackLayoutCount = CountVisualDescendants<StackLayout>(navigationView);
@@ -156,7 +158,7 @@ public partial class MainWindow : Window
         var expansion = Stopwatch.StartNew();
         targetGroup.IsExpanded = true;
         await WaitForFramesAsync(3);
-        ApplyVirtualizationMode(navigationView, virtualizationEnabled);
+        sample.TargetRepeaterCount = Math.Max(sample.TargetRepeaterCount, ApplyVirtualizationMode(navigationView, virtualizationEnabled));
         sample.FirstExpansionToThirdFrameMs = expansion.Elapsed.TotalMilliseconds;
         sample.RealizedAfterExpansion = CountVisualDescendants<NavigationViewItem>(navigationView);
 
@@ -184,7 +186,8 @@ public partial class MainWindow : Window
             sample.AutomationChildCount = navigationPeer?.GetChildren()?.Count ?? 0;
         }
 
-        var scrollViewer = FindVisualDescendants<ScrollViewer>(navigationView).FirstOrDefault();
+        var scrollViewer = FindVisualDescendants<ScrollViewer>(navigationView)
+            .FirstOrDefault(viewer => viewer.Name == "MenuItemsScrollViewer");
         if (scrollViewer != null)
         {
             scrollViewer.ScrollToEnd();
@@ -194,14 +197,13 @@ public partial class MainWindow : Window
         }
 
         // Exercise the compact/closed-pane expansion path used by NavigationView flyouts.
+        navigationView.PaneDisplayMode = NavigationViewPaneDisplayMode.LeftCompact;
         navigationView.IsPaneOpen = false;
+        targetGroup.IsExpanded = false;
         await WaitForFramesAsync(2);
-        if (groups.Count > 1)
-        {
-            groups[1].IsExpanded = true;
-            await WaitForFramesAsync(3);
-            sample.ClosedPaneExpansionSucceeded = groups[1].IsExpanded;
-        }
+        targetGroup.IsExpanded = true;
+        await WaitForFramesAsync(3);
+        sample.ClosedPaneExpansionSucceeded = targetGroup.IsExpanded;
 
         sample.FinalRealizedNavigationItems = CountVisualDescendants<NavigationViewItem>(navigationView);
         sample.TotalElapsedMs = total.Elapsed.TotalMilliseconds;
@@ -211,10 +213,29 @@ public partial class MainWindow : Window
         return sample;
     }
 
-    private static void ApplyVirtualizationMode(DependencyObject root, bool enabled)
+    private static int ApplyVirtualizationMode(DependencyObject root, bool enabled)
     {
-        foreach (var layout in FindVisualDescendants<StackLayout>(root))
-            layout.DisableVirtualization = !enabled;
+        // Match only the five NavigationView template repeaters explicitly configured by
+        // NavigationView.OnApplyTemplate. Nested NavigationViewItem repeaters retain their
+        // normal default, so the A/B comparison isolates the production switch.
+        var targetNames = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "MenuItemsHost",
+            "FooterMenuItemsHost",
+            "TopNavMenuItemsHost",
+            "TopNavMenuItemsOverflowHost",
+            "TopFooterMenuItemsHost"
+        };
+        var updated = 0;
+        foreach (var repeater in FindVisualDescendants<ItemsRepeater>(root))
+        {
+            if (targetNames.Contains(repeater.Name) && repeater.Layout is StackLayout layout)
+            {
+                layout.DisableVirtualization = !enabled;
+                updated++;
+            }
+        }
+        return updated;
     }
 
     private static int CountVisualDescendants<T>(DependencyObject root) where T : DependencyObject =>
@@ -240,11 +261,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private static Task WaitForFramesAsync(int frameCount)
+    private static async Task WaitForFramesAsync(int frameCount)
     {
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var observed = 0;
-        EventHandler? handler = null;
+        EventHandler handler = null!;
         handler = (_, _) =>
         {
             if (++observed < frameCount)
@@ -254,7 +275,13 @@ public partial class MainWindow : Window
             completion.TrySetResult(true);
         };
         CompositionTarget.Rendering += handler;
-        return completion.Task;
+        var finished = await Task.WhenAny(completion.Task, Task.Delay(TimeSpan.FromSeconds(10)));
+        if (finished != completion.Task)
+        {
+            CompositionTarget.Rendering -= handler;
+            throw new TimeoutException($"Only {observed} of {frameCount} composition frames arrived within 10 seconds.");
+        }
+        await completion.Task;
     }
 
     private sealed class ExperimentReport
@@ -286,6 +313,7 @@ public partial class MainWindow : Window
         public int FinalRealizedNavigationItems { get; set; }
         public int RealizedAfterScroll { get; set; }
         public int InitialStackLayoutCount { get; set; }
+        public int TargetRepeaterCount { get; set; }
         public int AutomationChildCount { get; set; }
         public bool KeyboardFocusSucceeded { get; set; }
         public bool SelectionSucceeded { get; set; }
