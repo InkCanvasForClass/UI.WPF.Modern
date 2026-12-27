@@ -52,6 +52,7 @@ public sealed class ThemeAndControlSmokeTests
             RunScenario("ItemsRepeaterScrollHost anchor candidate indexing", VerifyItemsRepeaterScrollHostAnchorCandidateIndex, failures);
             RunScenario("RecyclePool owner-aware lookup order", VerifyRecyclePoolOwnerAwareLookup, failures);
             RunScenario("NavigationView split-vector index mapping", VerifyNavigationViewSplitVectorIndexMapping, failures);
+            RunScenario("NavigationView left-menu virtualization policy", VerifyNavigationViewLeftMenuVirtualizationPolicy, failures);
             RunScenario("NavigationView bulk split-vector initialization", VerifyNavigationViewBulkInitialization, failures);
             RunScenario("Frame back stack depth tracks incremental journal changes", VerifyFrameBackStackDepth, failures);
             RunScenario("InfoBarPanel horizontal and vertical layout", VerifyInfoBarPanelLayout, failures);
@@ -1172,6 +1173,79 @@ public sealed class ThemeAndControlSmokeTests
         Assert.Equal(1, InvokeProvider<int>(provider, "GetPrimaryListSize"));
         Assert.Equal(1, InvokeProvider<int>(provider, "GetNavigationViewItemCountInTopNav"));
         Assert.Equal(0, InvokeProvider<int>(provider, "ConvertOriginalIndexToIndex", 0));
+    }
+
+    private static void VerifyNavigationViewLeftMenuVirtualizationPolicy()
+    {
+        var navigationView = new NavigationView
+        {
+            PaneDisplayMode = NavigationViewPaneDisplayMode.Left
+        };
+
+        for (var index = 0; index < 80; index++)
+        {
+            navigationView.MenuItems.Add(new NavigationViewItem { Content = $"Menu item {index + 1}" });
+            navigationView.FooterMenuItems.Add(new NavigationViewItem { Content = $"Footer item {index + 1}" });
+        }
+
+        var window = ShowInWindow(navigationView, 680, 480);
+        try
+        {
+            AssertNavigationViewVirtualizationState(navigationView, shouldVirtualizeLeftMenu: true);
+
+            navigationView.PaneDisplayMode = NavigationViewPaneDisplayMode.LeftCompact;
+            PumpDispatcher(navigationView.Dispatcher, 50);
+            AssertNavigationViewVirtualizationState(navigationView, shouldVirtualizeLeftMenu: true);
+
+            navigationView.PaneDisplayMode = NavigationViewPaneDisplayMode.Top;
+            PumpDispatcher(navigationView.Dispatcher, 50);
+            AssertNavigationViewVirtualizationState(navigationView, shouldVirtualizeLeftMenu: false);
+
+            navigationView.PaneDisplayMode = NavigationViewPaneDisplayMode.LeftMinimal;
+            PumpDispatcher(navigationView.Dispatcher, 50);
+            AssertNavigationViewVirtualizationState(navigationView, shouldVirtualizeLeftMenu: false);
+
+            navigationView.PaneDisplayMode = NavigationViewPaneDisplayMode.Auto;
+            PumpDispatcher(navigationView.Dispatcher, 50);
+            AssertNavigationViewVirtualizationState(navigationView, shouldVirtualizeLeftMenu: false);
+
+            navigationView.PaneDisplayMode = NavigationViewPaneDisplayMode.Left;
+            PumpDispatcher(navigationView.Dispatcher, 50);
+            AssertNavigationViewVirtualizationState(navigationView, shouldVirtualizeLeftMenu: true);
+        }
+        finally
+        {
+            window.Close();
+            PumpDispatcher(Application.Current.Dispatcher, 50);
+        }
+    }
+
+    private static void AssertNavigationViewVirtualizationState(
+        NavigationView navigationView,
+        bool shouldVirtualizeLeftMenu)
+    {
+        var leftMenuField = typeof(NavigationView).GetField(
+            "m_leftNavRepeater",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        var leftMenuRepeater = Assert.IsAssignableFrom<ItemsRepeater>(leftMenuField?.GetValue(navigationView));
+        var leftMenuLayout = Assert.IsAssignableFrom<StackLayout>(leftMenuRepeater.Layout);
+        Assert.Equal(!shouldVirtualizeLeftMenu, leftMenuLayout.DisableVirtualization);
+
+        foreach (var fieldName in new[]
+        {
+            "m_leftNavFooterMenuRepeater",
+            "m_topNavRepeater",
+            "m_topNavRepeaterOverflowView",
+            "m_topNavFooterMenuRepeater"
+        })
+        {
+            var field = typeof(NavigationView).GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);
+            if (field?.GetValue(navigationView) is ItemsRepeater repeater &&
+                repeater.Layout is StackLayout layout)
+            {
+                Assert.True(layout.DisableVirtualization, $"{fieldName} must remain non-virtualized.");
+            }
+        }
     }
 
     private static void VerifyNavigationViewBulkInitialization()

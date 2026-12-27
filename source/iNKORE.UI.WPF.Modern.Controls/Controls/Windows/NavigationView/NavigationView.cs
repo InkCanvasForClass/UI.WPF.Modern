@@ -493,14 +493,8 @@ namespace iNKORE.UI.WPF.Modern.Controls
             {
                 m_leftNavRepeater = leftNavRepeater;
 
-                // API is currently in preview, so setting this via code.
-                // Disabling virtualization for now because of https://github.com/microsoft/microsoft-ui-xaml/issues/2095
-                if (leftNavRepeater.Layout is StackLayout stackLayout)
-                {
-                    var stackLayoutImpl = stackLayout;
-                    stackLayoutImpl.DisableVirtualization = true;
-                }
-
+                // The left menu virtualization policy is applied after PaneDisplayMode
+                // initialization so explicit Left/LeftCompact modes can use the measured path.
                 leftNavRepeater.ElementPrepared += OnRepeaterElementPrepared;
                 leftNavRepeater.ElementClearing += OnRepeaterElementClearing;
 
@@ -752,6 +746,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
             // Do initial setup
             UpdatePaneDisplayMode();
+            UpdateLeftNavRepeaterVirtualization();
             UpdateHeaderVisibility();
             UpdatePaneTitleFrameworkElementParents();
             UpdateTitleBarPadding();
@@ -4214,6 +4209,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 UpdatePaneVisibility();
                 UpdateVisualState();
                 UpdatePaneButtonsWidths();
+                UpdateLeftNavRepeaterVirtualization();
             }
             else if (property == IsPaneVisibleProperty)
             {
@@ -4400,6 +4396,21 @@ namespace iNKORE.UI.WPF.Modern.Controls
         {
             var visible = IsPaneToggleButtonVisible && !IsTopNavigationView();
             GetTemplateSettings().PaneToggleButtonVisibility = Util.VisibilityFromBool(visible);
+        }
+
+        // A/B matrix: the root left menu benefits in explicit Left and LeftCompact modes.
+        // Auto and LeftMinimal were not proven safe, while Top hosts showed no material gain.
+        // Keep footer and Top repeaters on their existing non-virtualized compatibility path.
+        void UpdateLeftNavRepeaterVirtualization()
+        {
+            if (m_leftNavRepeater?.Layout is StackLayout stackLayout)
+            {
+                bool shouldVirtualize = PaneDisplayMode is
+                    NavigationViewPaneDisplayMode.Left or
+                    NavigationViewPaneDisplayMode.LeftCompact;
+
+                stackLayout.DisableVirtualization = !shouldVirtualize;
+            }
         }
 
         void UpdatePaneDisplayMode()
