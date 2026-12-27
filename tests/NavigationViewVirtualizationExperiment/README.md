@@ -1,22 +1,31 @@
-# NavigationView virtualization experiment
+# NavigationView virtualization matrix
 
-This is a test-only, controlled A/B harness. It does not change production control defaults.
+This is a test-only, controlled A/B harness. It does not change production control behavior.
 
 ## Question
 
-Does enabling `StackLayout.DisableVirtualization = false` on the five NavigationView template repeaters reduce the realized visual tree and improve expansion cost without breaking the behaviors that currently motivate disabling virtualization?
+Does enabling `StackLayout.DisableVirtualization = false` on one NavigationView template repeater at a time reduce realized containers and expansion cost without breaking the behaviors that currently motivate disabling virtualization?
 
-The production control sets this property to `true` on `MenuItemsHost`, `FooterMenuItemsHost`, `TopNavMenuItemsHost`, `TopNavMenuItemsOverflowHost`, and `TopFooterMenuItemsHost`. The harness changes only those named repeaters. Nested `NavigationViewItem` repeaters keep their normal default, isolating the exact production switch.
+The production control currently disables virtualization on five template repeaters:
+- Left menu: `MenuItemsHost`
+- Left footer: `FooterMenuItemsHost`
+- Top primary: `TopNavMenuItemsHost`
+- Top overflow: `TopNavMenuItemsOverflowHost`
+- Top footer: `TopFooterMenuItemsHost`
 
-## Protocol
+The harness changes exactly one named repeater per sample. All other hosts retain the production setting. Nested `NavigationViewItem` repeaters retain their normal default.
 
-- Uses the same NavigationView control, templates, item factory, repeaters, and StackLayout implementation as the library.
-- Runs each mode in a fresh NavigationView instance.
-- Tests 24×20, 80×30, and 200×40 top-level group/child workloads.
-- Runs five measured repetitions per workload and alternates A/B order on each repetition.
-- Measures initial realized containers, expansion through the third composition frame, nested expansion, realized containers after scrolling, and total sample time.
-- Forces the nested item's template to apply before expansion, records whether it is loaded and has its own repeater, and verifies that nested child containers are actually realized.
-- Exercises keyboard focus, selected-item propagation, UI Automation peer creation/child enumeration, and expansion with the pane closed in `LeftCompact` mode.
+## Matrix
+
+- Pane modes: `Left`, `LeftCompact`, `LeftMinimal`, and `Top`.
+- Left modes: menu and footer repeaters are tested independently.
+- Top mode: primary, overflow, and footer repeaters are tested independently.
+- Footer items are populated explicitly. Each scenario fails if its target repeater has no data, preventing an empty footer/overflow host from being reported as a successful test.
+- Workloads: 24×20 and 80×30 groups/children.
+- Three measured repetitions per scenario, alternating A/B order.
+- Each sample uses a fresh NavigationView instance.
+- The report records pane mode, target repeater, target item count, initial and post-expansion realized containers, expansion through the third composition frame, nested expansion, scrolling, and total sample time.
+- Exercises keyboard focus, selected-item propagation, UI Automation peer creation/child enumeration, and closed-pane expansion.
 - Writes raw samples to `artifacts/navigationview-virtualization-experiment.json`.
 - Fails fast if composition frames stop arriving; no sample can wait indefinitely.
 
@@ -28,11 +37,13 @@ On Windows with the .NET 6 SDK and Windows Desktop runtime:
 
 ```powershell
 msbuild tests/NavigationViewVirtualizationExperiment/NavigationViewVirtualizationExperiment.csproj -restore -p:Configuration=Release
-./tests/NavigationViewVirtualizationExperiment/bin/Release/net6.0-windows10.0.18362.0/NavigationViewVirtualizationExperiment.exe
+./tests/NavigationViewVirtualizationExperiment/bin/Any CPU/Release/net6.0-windows10.0.18362.0/NavigationViewVirtualizationExperiment.exe
 ```
 
 The app exits after the experiment. Results are written next to the executable under `artifacts`.
 
-## Interpretation
+## Interpretation and production gate
 
-Compare medians by workload and mode; do not compare a single best sample. A virtualization win is not sufficient by itself: focus, selection, automation, nested expansion, scrolling, and closed-pane expansion must also remain successful. The experiment deliberately leaves production behavior unchanged. A separate follow-up should be proposed only if the A/B results are repeatable and all behavior checks pass.
+Compare medians by **pane mode + target repeater + workload**; do not pool results across hosts. A virtualization win is not sufficient by itself: focus, selection, automation, nested expansion, scrolling, and closed-pane expansion must remain successful for that specific scenario.
+
+This PR intentionally remains test-only. Production defaults should be changed only for the exact host/mode combinations that show repeatable gains and pass the behavior checks. In particular, results from the left menu do not authorize changing Top primary, overflow, or footer behavior.

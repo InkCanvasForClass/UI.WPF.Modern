@@ -177,7 +177,7 @@ jobs:
         shell: pwsh
         run: |
           $runtimes = dotnet --list-runtimes
-          if ($runtimes -notmatch "Microsoft\\.WindowsDesktop\\.App 6\\.0\\.") {
+          if (-not ($runtimes -like "*Microsoft.WindowsDesktop.App 6.0.*")) {
             $installer = Join-Path $env:RUNNER_TEMP "dotnet-install.ps1"
             Invoke-WebRequest "https://dot.net/v1/dotnet-install.ps1" -OutFile $installer
             & $installer -Runtime windowsdesktop -Version 6.0.36 -InstallDir $env:DOTNET_ROOT -NoPath
@@ -202,22 +202,6 @@ jobs:
             -Iterations 7 `
             -OfficialVersion latest
 
-      - name: Build and run NavigationView virtualization A/B experiment
-        shell: pwsh
-        run: |
-          msbuild tests/NavigationViewVirtualizationExperiment/NavigationViewVirtualizationExperiment.csproj -restore -p:Configuration=Release "-p:Platform=Any CPU"
-          if ($LASTEXITCODE -ne 0) { throw "NavigationView experiment build failed." }
-          & "$env:GITHUB_WORKSPACE\tests\NavigationViewVirtualizationExperiment\bin\Any CPU\Release\net6.0-windows10.0.18362.0\NavigationViewVirtualizationExperiment.exe"
-          if ($LASTEXITCODE -ne 0) { throw "NavigationView experiment failed." }
-
-      - name: Upload NavigationView virtualization experiment
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: navigationview-virtualization-experiment
-          path: tests/NavigationViewVirtualizationExperiment/bin/Any CPU/Release/net6.0-windows10.0.18362.0/artifacts/navigationview-virtualization-experiment.json
-          if-no-files-found: warn
-
       - name: Upload performance results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -228,4 +212,47 @@ jobs:
             artifacts/community-settings-window-performance.md
             artifacts/official-*-events.jsonl
             artifacts/source-*-events.jsonl
+          if-no-files-found: warn
+
+  # Keep the NavigationView matrix independent from the longer SettingsWindow comparison.
+  # This makes host/pane-mode virtualization data available as soon as its own harness finishes.
+  navigationview-virtualization-matrix:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3.0.0
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 6.0.x
+
+      - name: Install .NET 6 Windows Desktop Runtime
+        shell: pwsh
+        run: |
+          $runtimes = dotnet --list-runtimes
+          if ($runtimes -notmatch "Microsoft\\.WindowsDesktop\\.App 6\\.0\\.") {
+            $installer = Join-Path $env:RUNNER_TEMP "dotnet-install.ps1"
+            Invoke-WebRequest "https://dot.net/v1/dotnet-install.ps1" -OutFile $installer
+            & $installer -Runtime windowsdesktop -Version 6.0.36 -InstallDir $env:DOTNET_ROOT -NoPath
+            if ($LASTEXITCODE -ne 0) { throw "Failed to install .NET 6 Windows Desktop Runtime." }
+          }
+
+      - name: Build and run NavigationView virtualization matrix
+        shell: pwsh
+        run: |
+          msbuild tests/NavigationViewVirtualizationExperiment/NavigationViewVirtualizationExperiment.csproj -restore -p:Configuration=Release "-p:Platform=Any CPU"
+          if ($LASTEXITCODE -ne 0) { throw "NavigationView matrix build failed." }
+          & (Join-Path $env:GITHUB_WORKSPACE "tests\NavigationViewVirtualizationExperiment\bin\Any CPU\Release\net6.0-windows10.0.18362.0\NavigationViewVirtualizationExperiment.exe")
+          if ($LASTEXITCODE -ne 0) { throw "NavigationView matrix failed." }
+
+      - name: Upload NavigationView virtualization matrix
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: navigationview-virtualization-matrix
+          path: tests/NavigationViewVirtualizationExperiment/bin/Any CPU/Release/net6.0-windows10.0.18362.0/artifacts/navigationview-virtualization-experiment.json
           if-no-files-found: warn

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation.Peers;
@@ -17,11 +18,23 @@ public partial class MainWindow : Window
     private static readonly (int Groups, int Children)[] Workloads =
     {
         (24, 20),
-        (80, 30),
-        (200, 40)
+        (80, 30)
     };
 
-    private const int MeasuredIterations = 5;
+    private static readonly (NavigationViewPaneDisplayMode PaneMode, string RepeaterName)[] Scenarios =
+    {
+        (NavigationViewPaneDisplayMode.Left, "MenuItemsHost"),
+        (NavigationViewPaneDisplayMode.Left, "FooterMenuItemsHost"),
+        (NavigationViewPaneDisplayMode.LeftCompact, "MenuItemsHost"),
+        (NavigationViewPaneDisplayMode.LeftCompact, "FooterMenuItemsHost"),
+        (NavigationViewPaneDisplayMode.LeftMinimal, "MenuItemsHost"),
+        (NavigationViewPaneDisplayMode.LeftMinimal, "FooterMenuItemsHost"),
+        (NavigationViewPaneDisplayMode.Top, "TopNavMenuItemsHost"),
+        (NavigationViewPaneDisplayMode.Top, "TopNavMenuItemsOverflowHost"),
+        (NavigationViewPaneDisplayMode.Top, "TopFooterMenuItemsHost")
+    };
+
+    private const int MeasuredIterations = 3;
     private readonly List<ExperimentSample> _samples = new();
 
     public MainWindow()
@@ -34,26 +47,23 @@ public partial class MainWindow : Window
     {
         try
         {
-            foreach (var workload in Workloads)
+            foreach (var scenario in Scenarios)
             {
-                for (var iteration = 0; iteration < MeasuredIterations; iteration++)
+                foreach (var workload in Workloads)
                 {
-                    // Alternate order to reduce systematic warm-cache / order bias.
-                    var modes = iteration % 2 == 0
-                        ? new[] { false, true }
-                        : new[] { true, false };
-
-                    foreach (var virtualizationEnabled in modes)
+                    for (var iteration = 0; iteration < MeasuredIterations; iteration++)
                     {
-                        StatusText.Text = $"Groups={workload.Groups}, children={workload.Children}, " +
-                                          $"virtualization={(virtualizationEnabled ? "on" : "off")}, " +
-                                          $"sample={iteration + 1}/{MeasuredIterations}";
-                        await Dispatcher.Yield(DispatcherPriority.Background);
-                        _samples.Add(await RunSampleAsync(
-                            workload.Groups,
-                            workload.Children,
-                            virtualizationEnabled,
-                            iteration));
+                        var modes = iteration % 2 == 0 ? new[] { false, true } : new[] { true, false };
+                        foreach (var virtualizationEnabled in modes)
+                        {
+                            StatusText.Text = $"Pane={scenario.PaneMode}, host={scenario.RepeaterName}, " +
+                                              $"groups={workload.Groups}, children={workload.Children}, " +
+                                              $"virtualization={(virtualizationEnabled ? "on" : "off")}, " +
+                                              $"sample={iteration + 1}/{MeasuredIterations}";
+                            await Dispatcher.Yield(DispatcherPriority.Background);
+                            _samples.Add(await RunSampleAsync(workload.Groups, workload.Children,
+                                scenario.PaneMode, scenario.RepeaterName, virtualizationEnabled, iteration));
+                        }
                     }
                 }
             }
@@ -99,13 +109,15 @@ public partial class MainWindow : Window
     private async Task<ExperimentSample> RunSampleAsync(
         int groupCount,
         int childrenPerGroup,
+        NavigationViewPaneDisplayMode paneMode,
+        string targetRepeaterName,
         bool virtualizationEnabled,
         int iteration)
     {
         var navigationView = new NavigationView
         {
             IsPaneOpen = true,
-            PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
+            PaneDisplayMode = paneMode,
             Width = 360,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Stretch,
@@ -138,11 +150,23 @@ public partial class MainWindow : Window
             navigationView.MenuItems.Add(group);
         }
 
+        // Populate the footer independently so FooterMenuItemsHost and TopFooterMenuItemsHost
+        // are measured with real data rather than an empty template repeater.
+        for (var footerIndex = 0; footerIndex < groupCount; footerIndex++)
+        {
+            navigationView.FooterMenuItems.Add(new NavigationViewItem
+            {
+                Content = $"Footer item {footerIndex + 1}"
+            });
+        }
+
         Content = navigationView;
         var sample = new ExperimentSample
         {
             GroupCount = groupCount,
             ChildrenPerGroup = childrenPerGroup,
+            PaneMode = paneMode.ToString(),
+            TargetRepeaterName = targetRepeaterName,
             VirtualizationEnabled = virtualizationEnabled,
             Iteration = iteration + 1,
             TotalDataItems = groupCount * (childrenPerGroup + 5)
@@ -150,9 +174,12 @@ public partial class MainWindow : Window
 
         var total = Stopwatch.StartNew();
         await WaitForFramesAsync(3);
-        sample.TargetRepeaterCount = ApplyVirtualizationMode(navigationView, virtualizationEnabled);
-        if (sample.TargetRepeaterCount == 0)
-            throw new InvalidOperationException("Could not locate any of the five NavigationView template repeaters; the A/B switch was not applied.");
+        sample.TargetRepeaterCount = ApplyVirtualizationMode(navigationView, targetRepeaterName, virtualizationEnabled);
+        if (sample.TargetRepeaterCount != 1)
+            throw new InvalidOperationException($"Expected exactly one target repeater '{targetRepeaterName}' in {paneMode}, found {sample.TargetRepeaterCount}.");
+        sample.TargetRepeaterItemCount = GetRepeaterItemCount(navigationView, targetRepeaterName);
+        if (sample.TargetRepeaterItemCount == 0)
+            throw new InvalidOperationException($"Target repeater '{targetRepeaterName}' has no items in {paneMode}; this scenario would not measure virtualization.");
         await WaitForFramesAsync(2);
         sample.InitialRealizedNavigationItems = CountVisualDescendants<NavigationViewItem>(navigationView);
 
@@ -160,7 +187,7 @@ public partial class MainWindow : Window
         var expansion = Stopwatch.StartNew();
         targetGroup.IsExpanded = true;
         await WaitForFramesAsync(3);
-        sample.TargetRepeaterCount = Math.Max(sample.TargetRepeaterCount, ApplyVirtualizationMode(navigationView, virtualizationEnabled));
+        sample.TargetRepeaterCount = Math.Max(sample.TargetRepeaterCount, ApplyVirtualizationMode(navigationView, targetRepeaterName, virtualizationEnabled));
         sample.FirstExpansionToThirdFrameMs = expansion.Elapsed.TotalMilliseconds;
         sample.RealizedAfterExpansion = CountVisualDescendants<NavigationViewItem>(navigationView);
 
@@ -221,36 +248,44 @@ public partial class MainWindow : Window
 
         sample.FinalRealizedNavigationItems = CountVisualDescendants<NavigationViewItem>(navigationView);
         sample.TotalElapsedMs = total.Elapsed.TotalMilliseconds;
-        ApplyVirtualizationMode(navigationView, virtualizationEnabled);
+        ApplyVirtualizationMode(navigationView, targetRepeaterName, virtualizationEnabled);
         Content = new Grid();
         await WaitForFramesAsync(1);
         return sample;
     }
 
-    private static int ApplyVirtualizationMode(DependencyObject root, bool enabled)
+    private static ItemsRepeater? GetTargetRepeater(NavigationView navigationView, string targetName)
     {
-        // Match only the five NavigationView template repeaters explicitly configured by
-        // NavigationView.OnApplyTemplate. Nested NavigationViewItem repeaters retain their
-        // normal default, so the A/B comparison isolates the production switch.
-        var targetNames = new HashSet<string>(StringComparer.Ordinal)
+        // The Top overflow repeater lives inside a Flyout Popup and is not a visual
+        // descendant of NavigationView. Resolve template parts by their owning fields
+        // so disconnected popup content is included in this test matrix.
+        var fieldName = targetName switch
         {
-            "MenuItemsHost",
-            "FooterMenuItemsHost",
-            "TopNavMenuItemsHost",
-            "TopNavMenuItemsOverflowHost",
-            "TopFooterMenuItemsHost"
+            "MenuItemsHost" => "m_leftNavRepeater",
+            "FooterMenuItemsHost" => "m_leftNavFooterMenuRepeater",
+            "TopNavMenuItemsHost" => "m_topNavRepeater",
+            "TopNavMenuItemsOverflowHost" => "m_topNavRepeaterOverflowView",
+            "TopFooterMenuItemsHost" => "m_topNavFooterMenuRepeater",
+            _ => throw new ArgumentOutOfRangeException(nameof(targetName), targetName, "Unknown NavigationView template repeater.")
         };
-        var updated = 0;
-        foreach (var repeater in FindVisualDescendants<ItemsRepeater>(root))
-        {
-            if (targetNames.Contains(repeater.Name) && repeater.Layout is StackLayout layout)
-            {
-                layout.DisableVirtualization = !enabled;
-                updated++;
-            }
-        }
-        return updated;
+
+        return typeof(NavigationView)
+            .GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic)
+            ?.GetValue(navigationView) as ItemsRepeater;
     }
+
+    private static int ApplyVirtualizationMode(NavigationView navigationView, string targetName, bool enabled)
+    {
+        var repeater = GetTargetRepeater(navigationView, targetName);
+        if (repeater?.Layout is not StackLayout layout)
+            return 0;
+
+        layout.DisableVirtualization = !enabled;
+        return 1;
+    }
+
+    private static int GetRepeaterItemCount(NavigationView navigationView, string targetName) =>
+        GetTargetRepeater(navigationView, targetName)?.ItemsSourceView?.Count ?? 0;
 
     private static int CountVisualDescendants<T>(DependencyObject root) where T : DependencyObject =>
         FindVisualDescendants<T>(root).Count();
@@ -317,6 +352,8 @@ public partial class MainWindow : Window
     {
         public int GroupCount { get; init; }
         public int ChildrenPerGroup { get; init; }
+        public string PaneMode { get; init; } = string.Empty;
+        public string TargetRepeaterName { get; init; } = string.Empty;
         public bool VirtualizationEnabled { get; init; }
         public int Iteration { get; init; }
         public int TotalDataItems { get; init; }
@@ -328,6 +365,7 @@ public partial class MainWindow : Window
         public int InitialStackLayoutCount { get; set; }
         public int RealizedAfterScroll { get; set; }
         public int TargetRepeaterCount { get; set; }
+        public int TargetRepeaterItemCount { get; set; }
         public int AutomationChildCount { get; set; }
         public bool KeyboardFocusSucceeded { get; set; }
         public bool SelectionSucceeded { get; set; }
