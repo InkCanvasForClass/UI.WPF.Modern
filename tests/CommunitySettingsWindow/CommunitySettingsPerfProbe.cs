@@ -44,14 +44,28 @@ internal static class CommunitySettingsPerfProbe
 
     internal static void MeasureInitializeComponent(object owner, Action action)
     {
+        var beforeInventoryStopwatch = Stopwatch.StartNew();
         var before = CaptureResources(owner as FrameworkElement);
+        beforeInventoryStopwatch.Stop();
+
+        // Stop the XAML stopwatch immediately after the production method returns. Resource
+        // enumeration is diagnostic work and must not be charged to InitializeComponent.
         var stopwatch = Stopwatch.StartNew();
-        try { action(); }
+        try
+        {
+            action();
+        }
         finally
         {
+            stopwatch.Stop();
+            var initializeComponentMs = stopwatch.Elapsed.TotalMilliseconds;
+
+            var afterInventoryStopwatch = Stopwatch.StartNew();
             var after = CaptureResources(owner as FrameworkElement);
-            WriteMeasurement("settingsWindowInitializeComponent", stopwatch.Elapsed.TotalMilliseconds,
-                detail: "XAML object construction and resource dictionary inventory",
+            afterInventoryStopwatch.Stop();
+
+            WriteMeasurement("settingsWindowInitializeComponent", initializeComponentMs,
+                detail: "Production XAML object construction only; resource inventory scans are timed separately",
                 extra: new
                 {
                     ResourceDictionariesBefore = before.DictionaryCount,
@@ -61,7 +75,9 @@ internal static class CommunitySettingsPerfProbe
                     ImplicitStylesBefore = before.ImplicitStyleCount,
                     ImplicitStylesAfter = after.ImplicitStyleCount,
                     MergedDictionariesAfter = after.MergedDictionaryCount,
-                    ResourceSourcesAfter = string.Join(";", after.Sources)
+                    ResourceSourcesAfter = string.Join(";", after.Sources),
+                    ResourceInventoryBeforeCaptureMs = Math.Round(beforeInventoryStopwatch.Elapsed.TotalMilliseconds, 3),
+                    ResourceInventoryAfterCaptureMs = Math.Round(afterInventoryStopwatch.Elapsed.TotalMilliseconds, 3)
                 });
         }
     }
