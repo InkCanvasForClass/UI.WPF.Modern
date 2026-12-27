@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Windows;
@@ -18,6 +20,8 @@ internal static class CommunitySettingsPerfProbe
     private static readonly string OutputPath = Environment.GetEnvironmentVariable("ICC_SETTINGS_PERF_OUTPUT") ?? string.Empty;
     private static readonly string TargetPage = Environment.GetEnvironmentVariable("ICC_SETTINGS_PERF_PAGE") ?? "HomePage";
     private static int _initialized, _windowLoaded, _windowRendered, _pageLoaded, _pageLayoutUpdated, _renderingFrames;
+    private static int _targetPageSecondRendering, _preloadCompleted, _eventsFlushScheduled;
+    private static readonly ConcurrentQueue<string> PendingEventLines = new ConcurrentQueue<string>();
     private static string _lastPreloadPage = "startup";
     private static readonly object PreloadPageLock = new object();
     private static PreloadMeasurementScope _activePreloadScope;
@@ -526,6 +530,8 @@ internal static class CommunitySettingsPerfProbe
                     DispatcherOperationSummary = operationSummary
                 });
             _activePreloadScope = null;
+            Interlocked.Exchange(ref _preloadCompleted, 1);
+            TryFlushEventsWhenSampleComplete();
         }
     }
 
@@ -539,7 +545,11 @@ internal static class CommunitySettingsPerfProbe
 
     private static void OnSettingsWindowContentRendered(object sender, EventArgs e)
     {
-        if (Interlocked.Exchange(ref _windowRendered, 1) == 0) WriteEvent("settingsWindowContentRendered");
+        if (Interlocked.Exchange(ref _windowRendered, 1) == 0)
+        {
+            WriteEvent("settingsWindowContentRendered");
+            TryFlushEventsWhenSampleComplete();
+        }
     }
 
     private static void OnFrameworkElementLoaded(object sender, RoutedEventArgs e)
@@ -567,6 +577,8 @@ internal static class CommunitySettingsPerfProbe
         {
             WriteEvent("targetPageSecondRendering");
             CompositionTarget.Rendering -= OnRendering;
+            Interlocked.Exchange(ref _targetPageSecondRendering, 1);
+            TryFlushEventsWhenSampleComplete();
         }
     }
 
@@ -580,8 +592,6 @@ internal static class CommunitySettingsPerfProbe
         try
         {
             if (string.IsNullOrWhiteSpace(OutputPath)) return;
-            var directory = Path.GetDirectoryName(OutputPath);
-            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
             var payload = new Dictionary<string, object>
             {
                 ["Event"] = name,
@@ -596,8 +606,54 @@ internal static class CommunitySettingsPerfProbe
                 foreach (var property in extra.GetType().GetProperties())
                     payload[property.Name] = property.GetValue(extra);
             }
-            File.AppendAllText(OutputPath, JsonSerializer.Serialize(payload) + Environment.NewLine);
+
+            // Never perform synchronous file I/O from a Dispatcher callback. In particular,
+            // the Input-priority heartbeat used to append every delayed tick to the JSONL file,
+            // which could block the very Dispatcher latency being measured.
+            PendingEventLines.Enqueue(JsonSerializer.Serialize(payload));
         }
         catch { /* Instrumentation must never change production behavior. */ }
+    }
+
+    private static void TryFlushEventsWhenSampleComplete()
+    {
+        if (Volatile.Read(ref _windowRendered) == 0 ||
+            Volatile.Read(ref _targetPageSecondRendering) == 0 ||
+            Volatile.Read(ref _preloadCompleted) == 0 ||
+            string.IsNullOrWhiteSpace(OutputPath))
+            return;
+
+        if (Interlocked.CompareExchange(ref _eventsFlushScheduled, 1, 0) != 0) return;
+
+        if (!ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try
+            {
+                var lines = new List<string>();
+                while (PendingEventLines.TryDequeue(out var line))
+                    lines.Add(line);
+
+                // This sentinel is written last. The PowerShell harness waits for it before
+                // terminating ICC, ensuring that the background file flush has fully finished.
+                lines.Add(JsonSerializer.Serialize(new Dictionary<string, object>
+                {
+                    ["Event"] = "probeEventsFlushed",
+                    ["ElapsedMilliseconds"] = Math.Round(Clock.Elapsed.TotalMilliseconds, 3),
+                    ["Page"] = TargetPage,
+                    ["ProcessId"] = Environment.ProcessId
+                }));
+
+                var directory = Path.GetDirectoryName(OutputPath);
+                if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+                File.WriteAllLines(OutputPath, lines, new UTF8Encoding(false));
+            }
+            catch
+            {
+                Interlocked.Exchange(ref _eventsFlushScheduled, 0);
+            }
+        }))
+        {
+            Interlocked.Exchange(ref _eventsFlushScheduled, 0);
+        }
     }
 }
