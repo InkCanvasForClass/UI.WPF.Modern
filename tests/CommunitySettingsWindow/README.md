@@ -87,6 +87,22 @@ The initial `Task.Delay(1000)` continuation resumed at about 1008 ms median, clo
 
 These are diagnostic observations from a Windows CI runner, not a controlled before/after claim. Queue wait, operation execution, and heartbeat lag are separate measures. Caller-side stacks are clues, not proof of delegate identity.
 
+## Four-tier preload candidate benchmark (community PR #911)
+
+UI.WPF.Modern run #52047044334 passed the build, package-consumer tests, and seven fresh-process SettingsWindow samples per variant against community candidate revision `e3f04f144f8433662e8cf3e52d258437ad6b7e34`.
+
+Source-variant medians:
+- `PreloadAllPagesAsyncMs`: 5125.9 ms; `PreloadInitialWaitMs`: 1011.1 ms.
+- Dispatcher heartbeat average / P95 / max: 14.94 / 36.94 / 106.44 ms.
+- `InitializeComponentMs`: 253.6 ms; resource inventory scans before / after: 0.73 / 0.23 ms.
+- `NavigateToPageMs`: 16.32 ms; page construction 15.63 ms; `Frame.Navigate` 0.60 ms; navigation callback 1.49 ms.
+
+Compared with the previous seven-sample net6 baseline run #52045506710 (source medians: total preload 4529.3 ms; heartbeat average / P95 / max 18.16 / 47.49 / 159.98 ms), this separate run shows lower heartbeat P95 and maximum but adds about 597 ms to total preload. These are separate CI runs, not a controlled paired before/after experiment; runner load differs. The extra tier gaps are an intentional responsiveness-vs-preload-completion trade-off, not free optimization.
+
+The `preload-wait` phase remains largely independent of page preloading: its one-second timer resumes at about 1011 ms. The new candidate's source samples show Render execution maximum median about 52.1 ms, `Loaded` work posted by `App.RunDeferredStartupTasksAsync` reaching about 60 ms, and `Normal` work from `MainWindow.ViewboxFloatingBarMarginAnimationAsync` reaching about 36.6 ms. A few `Send` operations around 157.9 ms include generic Dispatcher task-continuation completion stacks (`DispatcherOperationTaskSource.SetResult` / `Task.RunContinuations`); the public hook cannot identify the continuation delegate, so do not attribute that duration to a specific page or method.
+
+The slowest constructors in this candidate source run were HotkeyPage (31.7 ms), ToolbarPage (29.3 ms), CanvasPage (25.3 ms), StartupPage (24.2 ms), and ToolbarAppearancePage (21.4 ms). The four-tier policy delays CanvasPage until tier 1 and serializes ToolbarPage / PowerPointPage / InkRecognitionPage / PPTPageFlipPreviewPage in the final tier. The benchmark validates the code path but does not prove a controlled performance win.
+
 ## Follow-up Render-priority stack trace (separate community PR #910 sample)
 
 A second seven-sample run (#52043422831) against community PR #910 head `b38ed5e67b2691592686d6209fad844fdb723425` added bounded Render-priority posting stacks. This is a separate candidate revision and must not be numerically merged with the `net6` baseline above. It identifies concrete work behind the `preload-wait` tail:
