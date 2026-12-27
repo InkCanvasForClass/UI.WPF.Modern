@@ -327,6 +327,7 @@ public partial class MainWindow : Window
         public int InitialRealizedNavigationItems { get; set; }
         public int RealizedAfterExpansion { get; set; }
         public int FinalRealizedNavigationItems { get; set; }
+        public int InitialStackLayoutCount { get; set; }
         public int RealizedAfterScroll { get; set; }
         public int TargetRepeaterCount { get; set; }
         public int AutomationChildCount { get; set; }
@@ -337,7 +338,6 @@ public partial class MainWindow : Window
         public bool NestedRepeaterFound { get; set; }
         public int NestedChildrenBeforeExpansion { get; set; }
         public int NestedChildrenAfterExpansion { get; set; }
-        public int NestedChildContainerCount { get; set; }
         public bool NestedExpansionRealized { get; set; }
         public bool ScrollViewerFound { get; set; }
         public bool ClosedPaneExpansionSucceeded { get; set; }
