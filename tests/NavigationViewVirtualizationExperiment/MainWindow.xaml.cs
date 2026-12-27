@@ -169,6 +169,7 @@ public partial class MainWindow : Window
         }
 
         var firstLeaf = targetGroup.MenuItems.OfType<NavigationViewItem>()
+            .SelectMany(item => item.MenuItems.OfType<NavigationViewItem>())
             .SelectMany(item => item.MenuItems.OfType<NavigationViewItem>().Prepend(item))
             .FirstOrDefault();
         if (firstLeaf != null)
@@ -241,7 +242,7 @@ public partial class MainWindow : Window
 
     private static Task WaitForFramesAsync(int frameCount)
     {
-        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var observed = 0;
         EventHandler? handler = null;
         handler = (_, _) =>
@@ -250,7 +251,7 @@ public partial class MainWindow : Window
                 return;
 
             CompositionTarget.Rendering -= handler;
-            completion.TrySetResult();
+            completion.TrySetResult(true);
         };
         CompositionTarget.Rendering += handler;
         return completion.Task;
