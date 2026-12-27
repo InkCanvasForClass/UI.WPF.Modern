@@ -289,7 +289,7 @@ internal static class CommunitySettingsPerfProbe
                 // Capture bounded caller-side stacks across all preload phases for high-priority
                 // work; this includes page constructors, not only the initial Task.Delay interval.
                 if (priority == "Send" || priority == "Normal" || priority == "Input" ||
-                    priority == "Loaded" || priority == "DataBind")
+                    priority == "Loaded" || priority == "DataBind" || priority == "Render")
                 {
                     // Quota is scoped to each posted phase and priority. A single startup
                     // phase must not consume the entire Normal/DataBind stack budget before
