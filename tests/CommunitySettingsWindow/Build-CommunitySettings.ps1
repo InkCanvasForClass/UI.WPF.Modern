@@ -115,7 +115,72 @@ function Install-SettingsWindowInstrumentation {
         $toolbarSource = $toolbarSource.Replace($replacement.Old, $replacement.New)
     }
     [System.IO.File]::WriteAllText($script:toolbarPageSourcePath, $toolbarSource, [System.Text.UTF8Encoding]::new($false))
-    Write-Output "Temporarily instrumented production SettingsWindow and ToolbarPage; both originals will be restored in finally."
+
+    # Attribute startup work that overlaps SettingsWindow's initial one-second preload wait.
+    $script:appSourcePath = Join-Path $CommunityRoot "Ink Canvas\App.xaml.cs"
+    if (-not (Test-Path -LiteralPath $script:appSourcePath -PathType Leaf)) { throw "Could not find production App source." }
+    $script:originalAppSourceBytes = [System.IO.File]::ReadAllBytes($script:appSourcePath)
+    $appSource = [System.IO.File]::ReadAllText($script:appSourcePath).Replace(([string][char]13 + [char]10), [string][char]10)
+    $appReplacements = @(
+        @{
+            Old = "                    await IACoreDllExtractor.ExtractIACoreDllsAsync();"
+            New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredIACoreExtraction"))' + $nl + "                    {" + $nl + "                        await IACoreDllExtractor.ExtractIACoreDllsAsync();" + $nl + "                    }"
+        },
+        @{
+            Old = "                        bool ipcStarted = IpcIACoreClient.Instance.Start();"
+            New = '                        bool ipcStarted;' + $nl + '                        using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredIpcHelperStart"))' + $nl + "                        {" + $nl + "                            ipcStarted = IpcIACoreClient.Instance.Start();" + $nl + "                        }"
+        },
+        @{
+            Old = "                    FileAssociationManager.RegisterFileAssociation();" + $nl + "                    FileAssociationManager.ShowFileAssociationStatus();"
+            New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredFileAssociation"))' + $nl + "                    {" + $nl + "                        FileAssociationManager.RegisterFileAssociation();" + $nl + "                        FileAssociationManager.ShowFileAssociationStatus();" + $nl + "                    }"
+        },
+        @{
+            Old = "                    FileAssociationManager.StartIpcListener();"
+            New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredIpcListener"))' + $nl + "                    {" + $nl + "                        FileAssociationManager.StartIpcListener();" + $nl + "                    }"
+        },
+        @{
+            Old = "                    Helpers.UploadHelper.Initialize();"
+            New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredUploadHelper"))' + $nl + "                    {" + $nl + "                        Helpers.UploadHelper.Initialize();" + $nl + "                    }"
+        },
+        @{
+            Old = "                    PluginManager.Instance.InitializeAdvancedServices(PluginMarketService.Instance);" + $nl + "                    await PluginManager.Instance.LoadAllAsync();"
+            New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredPluginServiceInit"))' + $nl + "                    {" + $nl + "                        PluginManager.Instance.InitializeAdvancedServices(PluginMarketService.Instance);" + $nl + "                    }" + $nl + '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredPluginLoad"))' + $nl + "                    {" + $nl + "                        await PluginManager.Instance.LoadAllAsync();" + $nl + "                    }"
+        },
+        @{
+            Old = "                    await Dispatcher.InvokeAsync(() =>" + $nl + "                    {" + $nl + "                        if (Current.MainWindow is MainWindow window)" + $nl + "                            window.RebuildToolbar();" + $nl + "                    }, DispatcherPriority.Loaded);"
+            New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredToolbarRebuild"))' + $nl + "                    {" + $nl + "                        await Dispatcher.InvokeAsync(() =>" + $nl + "                        {" + $nl + "                            if (Current.MainWindow is MainWindow window)" + $nl + "                                window.RebuildToolbar();" + $nl + "                        }, DispatcherPriority.Loaded);" + $nl + "                    }"
+        },
+        @{
+            Old = "                    DeviceIdentifier.RecordAppLaunch();" + $nl + "                    var systemVersion = DeviceIdentifier.GetSystemVersion();"
+            New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupDeferredTelemetry"))' + $nl + "                    {" + $nl + "                        DeviceIdentifier.RecordAppLaunch();" + $nl + "                        var systemVersion = DeviceIdentifier.GetSystemVersion();" + $nl + "                        LogHelper.WriteLogToFile($" + '"App | 系统版本: {systemVersion}"' + ");" + $nl + "                        LogHelper.WriteLogToFile($" + '"App | 设备ID: {DeviceIdentifier.GetDeviceId()}"' + ");" + $nl + "                        LogHelper.WriteLogToFile($" + '"App | 使用频率: {DeviceIdentifier.GetUsageFrequency()}"' + ");" + $nl + "                        LogHelper.WriteLogToFile($" + '"App | 更新优先级: {DeviceIdentifier.GetUpdatePriority()}"' + ");" + $nl + "                    }"
+        }
+    )
+    foreach ($replacement in $appReplacements) {
+        if (-not $appSource.Contains($replacement.Old)) { throw "App startup instrumentation anchor not found: $($replacement.Old.Split([char]10)[0])" }
+        $appSource = $appSource.Replace($replacement.Old, $replacement.New)
+    }
+    [System.IO.File]::WriteAllText($script:appSourcePath, $appSource, [System.Text.UTF8Encoding]::new($false))
+
+    $script:uriHandlerSourcePath = Join-Path $CommunityRoot "Ink Canvas\MainWindow_cs\MW_UriHandler.cs"
+    if (-not (Test-Path -LiteralPath $script:uriHandlerSourcePath -PathType Leaf)) { throw "Could not find production URI handler source." }
+    $script:originalUriHandlerSourceBytes = [System.IO.File]::ReadAllBytes($script:uriHandlerSourcePath)
+    $uriSource = [System.IO.File]::ReadAllText($script:uriHandlerSourcePath).Replace(([string][char]13 + [char]10), [string][char]10)
+    $uriReplacements = @(
+        @{
+            Old = "                                ni.IsExpanded = true;"
+            New = '                                using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupUriExpandNavigationGroup"))' + $nl + "                                {" + $nl + "                                    ni.IsExpanded = true;" + $nl + "                                }"
+        },
+        @{
+            Old = "                    navView.SelectedItem = navItem;"
+            New = '                    using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("startupUriSelectNavigationItem"))' + $nl + "                    {" + $nl + "                        navView.SelectedItem = navItem;" + $nl + "                    }"
+        }
+    )
+    foreach ($replacement in $uriReplacements) {
+        if (-not $uriSource.Contains($replacement.Old)) { throw "URI startup instrumentation anchor not found: $($replacement.Old.Split([char]10)[0])" }
+        $uriSource = $uriSource.Replace($replacement.Old, $replacement.New)
+    }
+    [System.IO.File]::WriteAllText($script:uriHandlerSourcePath, $uriSource, [System.Text.UTF8Encoding]::new($false))
+    Write-Output "Temporarily instrumented SettingsWindow, ToolbarPage, App deferred startup, and URI navigation; all originals will be restored in finally."
 }
 
 function Read-PerfEvents([string]$Path) {
@@ -364,6 +429,10 @@ $settingsWindowSourcePath = Join-Path $CommunityRoot "Ink Canvas\Windows\Setting
 $originalSettingsWindowSourceBytes = $null
 $toolbarPageSourcePath = Join-Path $CommunityRoot "Ink Canvas\Windows\SettingsViews\Pages\ToolbarPage.xaml.cs"
 $originalToolbarPageSourceBytes = $null
+$script:appSourcePath = Join-Path $CommunityRoot "Ink Canvas\App.xaml.cs"
+$script:originalAppSourceBytes = $null
+$script:uriHandlerSourcePath = Join-Path $CommunityRoot "Ink Canvas\MainWindow_cs\MW_UriHandler.cs"
+$script:originalUriHandlerSourceBytes = $null
 Get-ChildItem -LiteralPath $CommunityRoot -Filter "packages.lock.json" -File -Recurse |
     ForEach-Object { $originalLockFiles[$_.FullName] = [System.IO.File]::ReadAllBytes($_.FullName) }
 
@@ -734,6 +803,8 @@ finally {
 
     if ($null -ne $originalSettingsWindowSourceBytes -and (Test-Path -LiteralPath $settingsWindowSourcePath)) { [System.IO.File]::WriteAllBytes($settingsWindowSourcePath, $originalSettingsWindowSourceBytes) }
     if ($null -ne $originalToolbarPageSourceBytes -and (Test-Path -LiteralPath $toolbarPageSourcePath)) { [System.IO.File]::WriteAllBytes($toolbarPageSourcePath, $originalToolbarPageSourceBytes) }
+    if ($null -ne $script:originalAppSourceBytes -and (Test-Path -LiteralPath $script:appSourcePath)) { [System.IO.File]::WriteAllBytes($script:appSourcePath, $script:originalAppSourceBytes) }
+    if ($null -ne $script:originalUriHandlerSourceBytes -and (Test-Path -LiteralPath $script:uriHandlerSourcePath)) { [System.IO.File]::WriteAllBytes($script:uriHandlerSourcePath, $script:originalUriHandlerSourceBytes) }
 
     foreach ($lockPath in $originalLockFiles.Keys) {
         [System.IO.File]::WriteAllBytes($lockPath, $originalLockFiles[$lockPath])
