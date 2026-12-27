@@ -15,6 +15,7 @@ The production control sets this property to `true` on `MenuItemsHost`, `FooterM
 - Tests 24×20, 80×30, and 200×40 top-level group/child workloads.
 - Runs five measured repetitions per workload and alternates A/B order on each repetition.
 - Measures initial realized containers, expansion through the third composition frame, nested expansion, realized containers after scrolling, and total sample time.
+- Forces the nested item's template to apply before expansion, records whether it is loaded and has its own repeater, and verifies that nested child containers are actually realized.
 - Exercises keyboard focus, selected-item propagation, UI Automation peer creation/child enumeration, and expansion with the pane closed in `LeftCompact` mode.
 - Writes raw samples to `artifacts/navigationview-virtualization-experiment.json`.
 - Fails fast if composition frames stop arriving; no sample can wait indefinitely.
