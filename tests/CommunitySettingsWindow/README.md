@@ -99,6 +99,20 @@ A second seven-sample run (#52043422831) against community PR #910 head `b38ed5e
 
 The one-second delay continuation still resumed at about 1011 ms median in this candidate run. The long tail is therefore not a slow timer: it is a mixture of initial NavigationView group expansion, deferred toolbar/startup work, and XAML binding/template work queued while the timer is pending. The next production optimization should target the NavigationView expansion/visibility propagation and startup callback overlap, while keeping the user-visible selected/expanded navigation state correct.
 
+## Confirmed on the merged net6 baseline (run #52045506710)
+
+After community PR #910 was merged, a fresh seven-sample run against `community/net6` revision `820aea6ebf7a9d3fb7f9524936064843cfe926de` confirmed and refined the attribution:
+
+- `PreloadInitialWaitMs` median remained about 1008 ms, so the one-second delay itself is not the long tail.
+- In source samples, a Render operation in `preload-wait` executed for up to about 89.5 ms. Its stack is `ViewportManagerDownLevel.OnCacheBuildActionCompleted` → `UIElement.InvalidateMeasure` → `ContextLayoutManager.NeedsRecalc` → `MediaContext.PostRender`. This is NavigationView / ItemsRepeater viewport-cache completion causing layout invalidation and render work.
+- Input-priority execution reached about 87.7 ms in the same phase. The stack identifies `MainWindow.HandleUriSettingsNavigation` setting `NavigationViewItem.IsExpanded`, followed by `NavigationViewItem.ShowHideChildren` and visibility/opacity propagation. The earlier PR #910 candidate run showed the same path at up to about 97 ms.
+- A Normal-priority operation in `preload-wait` executed for about 71.6 ms through `MainWindow.RebuildToolbar` → `ApplyCompactFloatingBarMode` → `ApplyRawFloatingBarScale` → `ShowFloatingBar` → `ViewboxFloatingBarMarginAnimationAsync`. This is deferred startup toolbar placement/animation overlapping the preload delay.
+- ToolbarPage remains a distinct later source: DataBind operations reached about 72.7 ms, with stacks through `BindingExpression.AttachOverride`, `StyleHelper` invalidation and `ToolbarPage.InitializeComponent`.
+- Input queue wait reached about 543 ms, but some of the largest waits were for `Frame.PostContentRendered` operations whose own execution was below 0.1 ms. These are operations waiting behind other Dispatcher work, not 543 ms callbacks.
+- `ContextIdle` / `ApplicationIdle` waits reached about 665 / 872 ms, while their execution was usually short. This is lower-priority backlog and should not be conflated with input-priority execution.
+
+This separates the preload-wait tail into three concrete startup sources: NavigationView group expansion, NavigationView viewport-cache/layout completion, and deferred toolbar rebuild/placement animation. ToolbarPage's binding work is a separate page-preload source. The next production optimization should preserve selected/expanded navigation state while avoiding synchronous expansion/layout work during the initial navigation burst, and move toolbar rebuild/placement work out of the same Dispatcher window where safe.
+
 ## InitializeComponent measurement interpretation
 
 The production `InitializeComponent()` timer stops immediately when the XAML method returns. Resource inventory is scanned outside that interval and reported separately.
