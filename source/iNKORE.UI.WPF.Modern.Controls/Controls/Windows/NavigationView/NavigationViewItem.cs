@@ -769,17 +769,14 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         internal void PropagateDepthToChildren(int depth)
         {
-            if (m_repeater is { } repeater)
+            if (m_repeater is { } repeater && repeater.ItemsSourceView is { } itemsSourceView)
             {
-                var itemsCount = repeater.ItemsSourceView.Count;
+                var itemsCount = itemsSourceView.Count;
                 for (int index = 0; index < itemsCount; index++)
                 {
-                    if (repeater.TryGetElement(index) is { } element)
+                    if (repeater.TryGetElement(index) is NavigationViewItemBase nvib)
                     {
-                        if (element is NavigationViewItemBase nvib)
-                        {
-                            nvib.Depth = depth;
-                        }
+                        nvib.Depth = depth;
                     }
                 }
             }
