@@ -261,9 +261,9 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
                 [pscustomobject]@{ Tag = $parts[0]; Type = if ($parts.Count -gt 1) { $parts[1] } else { "" }; DurationMs = [double]$_.DurationMilliseconds }
             })
             ToolbarPageStageTimings = @($events | Where-Object {
-                $_.Event -eq "toolbarInitializeComponent" -or
-                $_.Event -eq "toolbarSetDataContext" -or
-                $_.Event -eq "toolbarAvailableItems"
+                $_.Event -eq "toolbarInitializeComponentCompleted" -or
+                $_.Event -eq "toolbarSetDataContextCompleted" -or
+                $_.Event -eq "toolbarAvailableItemsCompleted"
             } | ForEach-Object {
                 [pscustomobject]@{
                     Event = [string]$_.Event
