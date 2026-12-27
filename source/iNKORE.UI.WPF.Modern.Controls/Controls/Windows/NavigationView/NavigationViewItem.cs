@@ -156,10 +156,20 @@ namespace iNKORE.UI.WPF.Modern.Controls
             */
         }
 
+        // Child containers are not needed while a NavigationViewItem is collapsed.
+        // Delay binding the repeater until first expansion so startup/template application
+        // does not construct an entire hidden subtree and propagate visual properties through it.
+        bool m_childrenItemsSourceInitialized;
+
         void UpdateRepeaterItemsSource()
         {
             if (m_repeater is { } repeater)
             {
+                if (!IsExpanded && !m_childrenItemsSourceInitialized)
+                {
+                    return;
+                }
+
                 object itemsSource;
                 {
                     object init()
@@ -175,6 +185,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 m_itemsSourceViewCollectionChangedRevoker?.Revoke();
                 repeater.ItemsSource = itemsSource;
                 m_itemsSourceViewCollectionChangedRevoker = new ItemsSourceView.CollectionChangedRevoker(repeater.ItemsSourceView, OnItemsSourceViewChanged);
+                m_childrenItemsSourceInitialized = true;
             }
         }
 
@@ -636,8 +647,33 @@ namespace iNKORE.UI.WPF.Modern.Controls
             if (m_repeater is { } repeater)
             {
                 bool shouldShowChildren = IsExpanded;
-                var visibility = shouldShowChildren ? Visibility.Visible : Visibility.Collapsed;
-                repeater.Visibility = visibility;
+                if (shouldShowChildren && !m_childrenItemsSourceInitialized)
+                {
+                    UpdateRepeaterItemsSource();
+                }
+
+                // Before the first expansion the repeater has no ItemsSource and therefore
+                // no child visuals. Keep this empty host visible instead of collapsed: when
+                // child containers are later realized, WPF avoids propagating ancestor
+                // visibility/opacity flags through the newly-created visual subtree.
+                // Once initialized, retain the normal collapsed/visible behavior.
+                if (!shouldShowChildren && !m_childrenItemsSourceInitialized)
+                {
+                    if (repeater.Visibility != Visibility.Visible)
+                    {
+                        repeater.Visibility = Visibility.Visible;
+                    }
+                }
+                else
+                {
+                    var visibility = shouldShowChildren ? Visibility.Visible : Visibility.Collapsed;
+                    // Avoid invalidating the complete child visual subtree when WPF is asked to
+                    // apply the same visibility state repeatedly (template/pane synchronization).
+                    if (repeater.Visibility != visibility)
+                    {
+                        repeater.Visibility = visibility;
+                    }
+                }
 
                 if (ShouldRepeaterShowInFlyout())
                 {
@@ -748,17 +784,14 @@ namespace iNKORE.UI.WPF.Modern.Controls
 
         internal void PropagateDepthToChildren(int depth)
         {
-            if (m_repeater is { } repeater)
+            if (m_repeater is { } repeater && repeater.ItemsSourceView is { } itemsSourceView)
             {
-                var itemsCount = repeater.ItemsSourceView.Count;
+                var itemsCount = itemsSourceView.Count;
                 for (int index = 0; index < itemsCount; index++)
                 {
-                    if (repeater.TryGetElement(index) is { } element)
+                    if (repeater.TryGetElement(index) is NavigationViewItemBase nvib)
                     {
-                        if (element is NavigationViewItemBase nvib)
-                        {
-                            nvib.Depth = depth;
-                        }
+                        nvib.Depth = depth;
                     }
                 }
             }
