@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -10,6 +11,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Windows;
 using System.Windows.Media;
+using iNKORE.UI.WPF.Modern.Controls;
 using System.Windows.Threading;
 
 namespace InkCanvasForClass.CommunitySettingsWindowTest;
@@ -34,6 +36,8 @@ internal static class CommunitySettingsPerfProbe
         if (Interlocked.Exchange(ref _initialized, 1) != 0 || string.IsNullOrWhiteSpace(OutputPath)) return;
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
             new RoutedEventHandler(OnWindowLoaded), handledEventsToo: true);
+        EventManager.RegisterClassHandler(typeof(NavigationViewItem), FrameworkElement.LoadedEvent,
+            new RoutedEventHandler(OnNavigationViewItemLoaded), handledEventsToo: true);
         EventManager.RegisterClassHandler(typeof(FrameworkElement), FrameworkElement.LoadedEvent,
             new RoutedEventHandler(OnFrameworkElementLoaded), handledEventsToo: true);
         WriteEvent("probeInitialized");
@@ -583,6 +587,69 @@ internal static class CommunitySettingsPerfProbe
             CompositionTarget.Rendering -= OnRendering;
             Interlocked.Exchange(ref _targetPageSecondRendering, 1);
             TryFlushEventsWhenSampleComplete();
+        }
+    }
+
+
+    private sealed class NavigationItemExpansionSample
+    {
+        internal readonly Stopwatch Stopwatch = Stopwatch.StartNew();
+        internal int LayoutUpdatedCount;
+        internal int RenderFrames;
+    }
+
+    private static readonly ConditionalWeakTable<NavigationViewItem, object> HookedNavigationItems = new();
+    private static readonly ConcurrentDictionary<NavigationViewItem, NavigationItemExpansionSample> ActiveExpansionSamples = new();
+    private static int _navigationRenderingHooked;
+
+    private static void OnNavigationViewItemLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not NavigationViewItem item || !HookedNavigationItems.TryGetValue(item, out _))
+        {
+            if (sender is not NavigationViewItem loadedItem) return;
+            HookedNavigationItems.Add(loadedItem, new object());
+            var descriptor = DependencyPropertyDescriptor.FromProperty(
+                NavigationViewItem.IsExpandedProperty, typeof(NavigationViewItem));
+            if (descriptor == null) return;
+
+            descriptor.AddValueChanged(loadedItem, (_, _) => OnNavigationViewItemExpansionChanged(loadedItem));
+            loadedItem.LayoutUpdated += (_, _) =>
+            {
+                if (ActiveExpansionSamples.TryGetValue(loadedItem, out var sample))
+                    Interlocked.Increment(ref sample.LayoutUpdatedCount);
+            };
+        }
+
+        if (Interlocked.Exchange(ref _navigationRenderingHooked, 1) == 0)
+            CompositionTarget.Rendering += OnNavigationViewRendering;
+    }
+
+    private static void OnNavigationViewItemExpansionChanged(NavigationViewItem item)
+    {
+        var sample = new NavigationItemExpansionSample();
+        ActiveExpansionSamples[item] = sample;
+        WriteEvent("navigationViewItemExpansionStarted", detail:
+            $"Expanded={item.IsExpanded}; Item={item.Content ?? item.GetType().Name}");
+    }
+
+    private static void OnNavigationViewRendering(object sender, EventArgs e)
+    {
+        foreach (var pair in ActiveExpansionSamples.ToArray())
+        {
+            var sample = pair.Value;
+            if (Interlocked.Increment(ref sample.RenderFrames) < 3) continue;
+            if (!ActiveExpansionSamples.TryRemove(pair.Key, out _)) continue;
+
+            WriteMeasurement("navigationViewItemExpansionSettle",
+                sample.Stopwatch.Elapsed.TotalMilliseconds,
+                detail: $"Expanded={pair.Key.IsExpanded}; Item={pair.Key.Content ?? pair.Key.GetType().Name}",
+                extra: new
+                {
+                    LayoutUpdatedCount = Volatile.Read(ref sample.LayoutUpdatedCount),
+                    RenderFramesObserved = sample.RenderFrames,
+                    ItemActualHeight = Math.Round(pair.Key.ActualHeight, 3),
+                    ItemActualWidth = Math.Round(pair.Key.ActualWidth, 3)
+                });
         }
     }
 
