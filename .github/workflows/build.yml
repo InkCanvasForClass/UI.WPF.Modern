@@ -207,7 +207,7 @@ jobs:
         run: |
           msbuild tests/NavigationViewVirtualizationExperiment/NavigationViewVirtualizationExperiment.csproj -restore -p:Configuration=Release "-p:Platform=Any CPU"
           if ($LASTEXITCODE -ne 0) { throw "NavigationView experiment build failed." }
-          & "$env:GITHUB_WORKSPACE\tests\NavigationViewVirtualizationExperiment\bin\Release\net6.0-windows10.0.18362.0\NavigationViewVirtualizationExperiment.exe"
+          & "$env:GITHUB_WORKSPACE\tests\NavigationViewVirtualizationExperiment\bin\Any CPU\Release\net6.0-windows10.0.18362.0\NavigationViewVirtualizationExperiment.exe"
           if ($LASTEXITCODE -ne 0) { throw "NavigationView experiment failed." }
 
       - name: Upload NavigationView virtualization experiment
