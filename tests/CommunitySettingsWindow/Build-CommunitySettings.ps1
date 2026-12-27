@@ -93,7 +93,29 @@ function Install-SettingsWindowInstrumentation {
         $source = $source.Replace($replacement.Old, $replacement.New)
     }
     [System.IO.File]::WriteAllText($script:settingsWindowSourcePath, $source, [System.Text.UTF8Encoding]::new($false))
-    Write-Output "Temporarily instrumented production SettingsWindow; original source will be restored in finally."
+
+    # Attribute the remaining ToolbarPage DataBindEngine work to the two likely entry points:
+    # constructing its XAML tree and resolving the AvailableItems ItemsSource binding.
+    $script:toolbarPageSourcePath = Join-Path $CommunityRoot "Ink Canvas\Windows\SettingsViews\Pages\ToolbarPage.xaml.cs"
+    if (-not (Test-Path -LiteralPath $script:toolbarPageSourcePath -PathType Leaf)) { throw "Could not find production ToolbarPage source." }
+    $script:originalToolbarPageSourceBytes = [System.IO.File]::ReadAllBytes($script:toolbarPageSourcePath)
+    $toolbarSource = [System.IO.File]::ReadAllText($script:toolbarPageSourcePath).Replace(([string][char]13 + [char]10), [string][char]10)
+    $toolbarReplacements = @(
+        @{
+            Old = "        public IReadOnlyList<IToolbarItem> AvailableItems => ToolbarRegistry.Discover()" + $nl + '            .Where(i => i.Id != "builtin.videoBooth")' + $nl + "            .ToList();"
+            New = "        public IReadOnlyList<IToolbarItem> AvailableItems" + $nl + "        {" + $nl + "            get" + $nl + "            {" + $nl + '                using var __settingsPerfScope = global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("toolbarAvailableItems");' + $nl + "                return ToolbarRegistry.Discover()" + $nl + '                    .Where(i => i.Id != "builtin.videoBooth")' + $nl + "                    .ToList();" + $nl + "            }" + $nl + "        }"
+        },
+        @{
+            Old = "            GroupDropHandler = new GroupChildrenDropHandler(this);" + $nl + "            InitializeComponent();" + $nl + "            DataContext = this;"
+            New = "            GroupDropHandler = new GroupChildrenDropHandler(this);" + $nl + '            using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("toolbarInitializeComponent"))' + $nl + "            {" + $nl + "                InitializeComponent();" + $nl + "            }" + $nl + '            using (global::InkCanvasForClass.CommunitySettingsWindowTest.CommunitySettingsPerfProbe.BeginScope("toolbarSetDataContext"))' + $nl + "            {" + $nl + "                DataContext = this;" + $nl + "            }"
+        }
+    )
+    foreach ($replacement in $toolbarReplacements) {
+        if (-not $toolbarSource.Contains($replacement.Old)) { throw "ToolbarPage instrumentation anchor not found: $($replacement.Old.Split([char]10)[0])" }
+        $toolbarSource = $toolbarSource.Replace($replacement.Old, $replacement.New)
+    }
+    [System.IO.File]::WriteAllText($script:toolbarPageSourcePath, $toolbarSource, [System.Text.UTF8Encoding]::new($false))
+    Write-Output "Temporarily instrumented production SettingsWindow and ToolbarPage; both originals will be restored in finally."
 }
 
 function Read-PerfEvents([string]$Path) {
@@ -238,6 +260,17 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
                 $parts = ([string]$_.Detail).Split("|", 2)
                 [pscustomobject]@{ Tag = $parts[0]; Type = if ($parts.Count -gt 1) { $parts[1] } else { "" }; DurationMs = [double]$_.DurationMilliseconds }
             })
+            ToolbarPageStageTimings = @($events | Where-Object {
+                $_.Event -eq "toolbarInitializeComponent" -or
+                $_.Event -eq "toolbarSetDataContext" -or
+                $_.Event -eq "toolbarAvailableItems"
+            } | ForEach-Object {
+                [pscustomobject]@{
+                    Event = [string]$_.Event
+                    DurationMs = [double]$_.DurationMilliseconds
+                    Detail = [string]$_.Detail
+                }
+            })
             PreloadDispatcherLagEvents = @($events | Where-Object Event -eq "preloadDispatcherLag" | ForEach-Object {
                 [pscustomobject]@{ Page = $_.Detail; LagMs = [double]$_.DurationMilliseconds; ElapsedMs = [double]$_.ElapsedMilliseconds }
             })
@@ -329,12 +362,16 @@ if (-not (Test-Path -LiteralPath $targetsPath -PathType Leaf)) { throw "Missing 
 $originalLockFiles = @{}
 $settingsWindowSourcePath = Join-Path $CommunityRoot "Ink Canvas\Windows\SettingsViews\SettingsWindow.xaml.cs"
 $originalSettingsWindowSourceBytes = $null
+$toolbarPageSourcePath = Join-Path $CommunityRoot "Ink Canvas\Windows\SettingsViews\Pages\ToolbarPage.xaml.cs"
+$originalToolbarPageSourceBytes = $null
 Get-ChildItem -LiteralPath $CommunityRoot -Filter "packages.lock.json" -File -Recurse |
     ForEach-Object { $originalLockFiles[$_.FullName] = [System.IO.File]::ReadAllBytes($_.FullName) }
 
 try {
 Install-SettingsWindowInstrumentation
 $originalSettingsWindowSourceBytes = $script:originalSettingsWindowSourceBytes
+$toolbarPageSourcePath = $script:toolbarPageSourcePath
+$originalToolbarPageSourceBytes = $script:originalToolbarPageSourceBytes
 $branchOutput = @(& git -C $CommunityRoot branch --show-current 2>$null)
 $branch = if ($branchOutput.Count -gt 0) { [string]$branchOutput[0] } else { "" }
 if ([string]::IsNullOrWhiteSpace($branch)) {
@@ -475,6 +512,25 @@ $report = [pscustomobject]@{
                 MaxMs = if ($durations.Count) { [Math]::Round(($durations | Measure-Object -Maximum).Maximum, 3) } else { 0 }
             }
         } | Sort-Object MedianMs -Descending
+    )
+    ToolbarPageStageSummary = @(
+        $samples | ForEach-Object {
+            $variant = $_.Variant
+            $_.ToolbarPageStageTimings | ForEach-Object {
+                [pscustomobject]@{ Variant = $variant; Event = $_.Event; DurationMs = [double]$_.DurationMs; Detail = $_.Detail }
+            }
+        } |
+        Group-Object { "$($_.Variant)|$($_.Event)" } | ForEach-Object {
+            $durations = @($_.Group | ForEach-Object { [double]$_.DurationMs })
+            [pscustomobject]@{
+                Variant = ($_.Group | Select-Object -First 1).Variant
+                Event = ($_.Group | Select-Object -First 1).Event
+                SampleCount = $durations.Count
+                MedianMs = Get-Median -Values $durations
+                MeanMs = if ($durations.Count) { [Math]::Round(($durations | Measure-Object -Average).Average, 3) } else { 0 }
+                MaxMs = if ($durations.Count) { [Math]::Round(($durations | Measure-Object -Maximum).Maximum, 3) } else { 0 }
+            }
+        }
     )
     PreloadDispatcherLagEvents = @($samples | ForEach-Object { $_.PreloadDispatcherLagEvents })
     PreloadDispatcherOperationSummary = @($samples | ForEach-Object {
@@ -665,6 +721,7 @@ finally {
         }
 
     if ($null -ne $originalSettingsWindowSourceBytes -and (Test-Path -LiteralPath $settingsWindowSourcePath)) { [System.IO.File]::WriteAllBytes($settingsWindowSourcePath, $originalSettingsWindowSourceBytes) }
+    if ($null -ne $originalToolbarPageSourceBytes -and (Test-Path -LiteralPath $toolbarPageSourcePath)) { [System.IO.File]::WriteAllBytes($toolbarPageSourcePath, $originalToolbarPageSourceBytes) }
 
     foreach ($lockPath in $originalLockFiles.Keys) {
         [System.IO.File]::WriteAllBytes($lockPath, $originalLockFiles[$lockPath])
