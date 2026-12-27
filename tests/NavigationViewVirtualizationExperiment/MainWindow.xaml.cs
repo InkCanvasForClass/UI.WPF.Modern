@@ -155,8 +155,6 @@ public partial class MainWindow : Window
             throw new InvalidOperationException("Could not locate any of the five NavigationView template repeaters; the A/B switch was not applied.");
         await WaitForFramesAsync(2);
         sample.InitialRealizedNavigationItems = CountVisualDescendants<NavigationViewItem>(navigationView);
-        sample.InitialStackLayoutCount = FindVisualDescendants<ItemsRepeater>(navigationView)
-            .Count(repeater => repeater.Layout is StackLayout);
 
         var targetGroup = groups[0];
         var expansion = Stopwatch.StartNew();
