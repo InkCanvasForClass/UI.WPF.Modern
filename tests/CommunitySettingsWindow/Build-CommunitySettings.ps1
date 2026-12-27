@@ -204,6 +204,8 @@ function Invoke-SettingsWindowSample([string]$Variant, [int]$Iteration) {
             PageLoadedToFirstLayoutMs = [Math]::Round($times["targetPageFirstLayoutUpdated"] - $times["targetPageLoaded"], 3)
             PageLoadedToFirstRenderingMs = [Math]::Round($times["targetPageFirstRendering"] - $times["targetPageLoaded"], 3)
             InitializeComponentMs = [double]$initializeMeasurement.DurationMilliseconds
+            ResourceInventoryBeforeCaptureMs = [double]$initializeMeasurement.ResourceInventoryBeforeCaptureMs
+            ResourceInventoryAfterCaptureMs = [double]$initializeMeasurement.ResourceInventoryAfterCaptureMs
             NavigateToPageMs = [double]$navigateMeasurement.DurationMilliseconds
             OnRootFrameNavigatedMs = [double]$rootFrameFull.DurationMilliseconds
             OnRootFrameNavigatedDetail = [string]$rootFrameFull.Detail
@@ -376,6 +378,8 @@ $metricNames = @(
     "PageLoadedToFirstLayoutMs",
     "PageLoadedToFirstRenderingMs",
     "InitializeComponentMs",
+    "ResourceInventoryBeforeCaptureMs",
+    "ResourceInventoryAfterCaptureMs",
     "NavigateToPageMs",
     "NavigatePageCreateMs",
     "NavigateFrameMs",
@@ -529,7 +533,7 @@ $markdown = @(
     "- Page: $PageTag",
     "- Samples per variant: $Iterations",
     "- Each sample launches a fresh ICC process; run order alternates.",
-    "- InitializeComponentMs measures the production SettingsWindow XAML/resource initialization call.",
+    "- InitializeComponentMs measures only the production SettingsWindow XAML method; resource dictionary enumeration is timed separately as probe overhead.",
     "- NavigateToPageMs includes page construction/cache lookup and Frame.Navigate; NavigatePageCreateMs and NavigateFrameMs split the cold path.",
     "- OnRootFrameNavigatedMs measures the navigation callback including selection traversal, scrolling setup and input-handler binding; detail records _isNavigating.",
     "- PreloadAllPagesAsyncMs includes its initial 1-second delay and all page construction/yields; PreloadInitialWaitMs ends when that delay continuation actually resumes on the Dispatcher.",
@@ -605,8 +609,17 @@ $markdown += @(
     "## SettingsWindow resource inventory",
     "",
     "The per-sample JSON records resource dictionary/key counts and implicit-style counts before and after InitializeComponent. These are inventory counts, not per-dictionary load timings.",
-    ""
+    "",
+    "| Variant | Inventory before capture median/max | Inventory after capture median/max |",
+    "|---|---:|---:|"
 )
+foreach ($variant in @("official", "source")) {
+    $items = @($samples | Where-Object Variant -eq $variant)
+    $before = @($items | ForEach-Object { [double]$_.ResourceInventoryBeforeCaptureMs })
+    $after = @($items | ForEach-Object { [double]$_.ResourceInventoryAfterCaptureMs })
+    $markdown += "| $variant | $(Get-Median -Values $before) / $(($before | Measure-Object -Maximum).Maximum) ms | $(Get-Median -Values $after) / $(($after | Measure-Object -Maximum).Maximum) ms |"
+}
+$markdown += ""
 $markdown | Set-Content -LiteralPath $markdownPath -Encoding UTF8
 
 Write-Step "Performance summary (median / mean / min / max; milliseconds)"
