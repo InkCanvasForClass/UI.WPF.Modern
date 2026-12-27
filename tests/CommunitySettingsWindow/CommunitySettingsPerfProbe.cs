@@ -12,6 +12,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Media;
 using iNKORE.UI.WPF.Modern.Controls;
+using iNKORE.UI.WPF.Modern.Controls.Primitives;
 using System.Windows.Threading;
 
 namespace InkCanvasForClass.CommunitySettingsWindowTest;
