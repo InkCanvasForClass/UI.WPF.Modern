@@ -156,10 +156,20 @@ namespace iNKORE.UI.WPF.Modern.Controls
             */
         }
 
+        // Child containers are not needed while a NavigationViewItem is collapsed.
+        // Delay binding the repeater until first expansion so startup/template application
+        // does not construct an entire hidden subtree and propagate visual properties through it.
+        bool m_childrenItemsSourceInitialized;
+
         void UpdateRepeaterItemsSource()
         {
             if (m_repeater is { } repeater)
             {
+                if (!IsExpanded && !m_childrenItemsSourceInitialized)
+                {
+                    return;
+                }
+
                 object itemsSource;
                 {
                     object init()
@@ -175,6 +185,7 @@ namespace iNKORE.UI.WPF.Modern.Controls
                 m_itemsSourceViewCollectionChangedRevoker?.Revoke();
                 repeater.ItemsSource = itemsSource;
                 m_itemsSourceViewCollectionChangedRevoker = new ItemsSourceView.CollectionChangedRevoker(repeater.ItemsSourceView, OnItemsSourceViewChanged);
+                m_childrenItemsSourceInitialized = true;
             }
         }
 
@@ -636,8 +647,18 @@ namespace iNKORE.UI.WPF.Modern.Controls
             if (m_repeater is { } repeater)
             {
                 bool shouldShowChildren = IsExpanded;
+                if (shouldShowChildren && !m_childrenItemsSourceInitialized)
+                {
+                    UpdateRepeaterItemsSource();
+                }
+
                 var visibility = shouldShowChildren ? Visibility.Visible : Visibility.Collapsed;
-                repeater.Visibility = visibility;
+                // Avoid invalidating the complete child visual subtree when WPF is asked to
+                // apply the same visibility state repeatedly (template/pane synchronization).
+                if (repeater.Visibility != visibility)
+                {
+                    repeater.Visibility = visibility;
+                }
 
                 if (ShouldRepeaterShowInFlyout())
                 {
