@@ -70,25 +70,30 @@ Results are written under the UI.WPF.Modern repository's `artifacts/` folder:
 The Windows Actions workflow runs the same comparison with three samples per variant and uploads the reports as an artifact.
 
 
-## Observed Dispatcher long-tail sources (Windows CI sample)
+## Buffered Dispatcher findings (Windows CI, seven samples per variant)
 
-The OOBE-suppressed seven-sample run against the merged `community/net6` candidate observed a source median preload-wait of about 1004 ms (the intentional one-second delay plus Dispatcher resume). Source heartbeat P95 median was about 38 ms and maximum-lag median about 145 ms.
+The first version of the probe synchronously appended every event from Dispatcher callbacks. That could perturb the queue being measured, so those earlier Dispatcher queue/execution numbers are superseded. The current probe buffers JSON lines in memory and flushes from a ThreadPool worker only after ContentRendered, the target page's second Rendering frame, and preload completion; the harness waits for `probeEventsFlushed`.
 
-In the same run, the per-sample `Input` operation queue-wait P95 median was about 3 ms, although one sample contained an isolated queue-wait maximum of about 440 ms. Caller-side stacks associated those Input operations mainly with WPF `Frame.PostContentRendered` and `MediaContext.ScheduleNextRenderOp`. This points to initial Frame content-render completion and WPF media/render scheduling as intermittent contributors; it is not evidence that the one-second timer itself blocked the Dispatcher.
+The buffered run (#52036856767, source revision `c75198274a82d1628a047744dccded088ed44519`) reports:
 
-A separate `Loaded` queue outlier was associated with ICC `AutoFontSizeHelper.OnIsEnabledChanged` and `ToolbarRegistry.ApplyComponentSettings`. `Normal` queue samples included `PPTTimeCapsule.CountdownUpdateTimer_Elapsed` and startup unread-notification dispatch. XAML/DataBind stacks included WPF `BindingExpression.AttachOverride` / `DataBindEngine.RequestRun`, including template work from pages being preloaded.
+- Source Input-priority queue-wait P95 median across the seven samples: about 5.3 ms during `preload-wait`; maximum observed Input queue wait: about 92.5 ms. The corresponding Input operation execution was at most about 1.3 ms. Across all source phases, the median per-phase Input queue-wait P95 was about 0.8 ms.
+- Source Dispatcher heartbeat P95 median: about 37.2 ms; maximum-lag median: about 103.9 ms. This is a responsiveness signal, not a direct measurement of one individual callback.
+- During `preload-wait`, Render-priority operations had an execution maximum of about 57.2 ms; Render queue wait itself peaked around 45 ms. This is consistent with WPF rendering/layout work contributing to the heartbeat long tail, although the public hook does not identify the exact delegate.
+- `ContextIdle` / `ApplicationIdle` work in `preload-wait` waited roughly 113–116 ms at the median per-phase P95 and up to about 152 ms, while its measured execution was generally sub-millisecond (ApplicationIdle's small continuation reached about 1.8 ms). These are low-priority backlog delays, not equivalent to input blocking.
+- The strongest page-specific finding is `ToolbarPage`: its constructor median was about 28.4 ms (max 36.4 ms), and three of seven source samples recorded a DataBind operation taking about 47–51 ms. Posting stacks show `BindingExpression.AttachOverride`, `StyleHelper` invalidation and `ToolbarPage.InitializeComponent` / `PreloadAllPagesAsync`. Input and Loaded operations posted during that phase sometimes waited about 70–97 ms before starting, but their own execution was short. This correlation motivates moving ToolbarPage to a later preload tier; it does not prove that the page alone caused the full queue wait.
+- `CanvasPage` constructor median was about 24.9 ms. `HotkeyPage` was about 20.6 ms; it remains in the first tier because it is a frequent destination and no comparable high-priority DataBind execution outlier was attributed to it in this sample.
 
-`ContextIdle` / `ApplicationIdle` queue waits occasionally reached several hundred milliseconds, but their measured execution durations were generally sub-millisecond (apart from the small scheduled continuation). These are low-priority scheduling delays and should not be treated as equivalent to Input-priority blocking. The largest explicit synchronous startup scope in this sample was `startupSetMaxSizeAndCenter` (median about 32 ms); other measured startup callbacks were around 1 ms or less.
+The initial `Task.Delay(1000)` continuation resumed at about 1008 ms median, close to its intended delay. The wait phase's long tails therefore come from work posted while the delay is pending (especially rendering and queued lower-priority operations), not from a timer that itself blocks the Dispatcher.
 
-These values are a diagnostic snapshot, not a controlled before/after claim. CI runner load varied between runs, and posting stacks are caller-side clues rather than direct delegate identity.
+These are diagnostic observations from a Windows CI runner, not a controlled before/after claim. Queue wait, operation execution, and heartbeat lag are separate measures. Caller-side stacks are clues, not proof of delegate identity.
 
 ## InitializeComponent measurement interpretation
 
-The production `InitializeComponent()` timer now stops immediately when the XAML method returns. Resource inventory is scanned outside that interval and reported separately, so key enumeration is not charged to XAML construction.
+The production `InitializeComponent()` timer stops immediately when the XAML method returns. Resource inventory is scanned outside that interval and reported separately.
 
-In the latest seven-sample run against `community/net6` (run #52035103222), the median pure `InitializeComponent` time was approximately 343 ms with the official 0.11.0 package and 446 ms with repository source. The resource inventory scans themselves were small: approximately 0.87 / 0.30 ms (before / after) for the official package and 0.89 / 0.32 ms for source. The inventory changed from 92 to 93 dictionaries and 3269 to 3273 keys; implicit-style count remained 62.
+In buffered run #52036856767, pure `InitializeComponent` medians were about 202.4 ms with the official `iNKORE.UI.WPF.Modern 0.11.0` package and 231.6 ms with repository source. Resource inventory scans were about 0.78 / 0.27 ms (before / after) for official and 0.72 / 0.27 ms for source. Inventory changed from 92 to 93 dictionaries and 3269 to 3273 keys; implicit-style count remained 62. Resource enumeration is therefore not the material part of the measured XAML cost.
 
-The SettingsWindow XAML is a roughly 34 KB object tree containing about 190 markup elements, including 45 `NavigationViewItem` nodes and 45 `FontIcon` nodes, a `NavigationView`, `AutoSuggestBox`, content `Frame`, and `InfoBar`. This makes control-tree construction a more plausible optimization target than resource dictionary enumeration. These counts do not isolate which individual control accounts for the measured duration, and the official NuGet 0.11.0 / repository-source comparison also spans different library revisions.
+The SettingsWindow XAML is roughly 34 KB and contains about 190 markup elements, including 45 `NavigationViewItem` nodes and 45 `FontIcon` nodes, a `NavigationView`, `AutoSuggestBox`, content `Frame`, and `InfoBar`. This identifies the control tree as the next XAML investigation target, but does not isolate a single expensive control. The official NuGet / repository-source comparison also spans different library revisions.
 
 ## Per-page preload attribution
 
