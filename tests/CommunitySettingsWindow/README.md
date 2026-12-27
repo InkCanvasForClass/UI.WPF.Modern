@@ -87,6 +87,29 @@ The initial `Task.Delay(1000)` continuation resumed at about 1008 ms median, clo
 
 These are diagnostic observations from a Windows CI runner, not a controlled before/after claim. Queue wait, operation execution, and heartbeat lag are separate measures. Caller-side stacks are clues, not proof of delegate identity.
 
+## Deferred startup and startup-URI attribution (run #52049810937)
+
+The harness now wraps App deferred-startup stages and URI NavigationView selection/expansion in temporary `BeginScope` timers. On the repository-source variant (seven samples), the median stage durations were:
+
+| Stage | Median |
+|---|---:|
+| `startupDeferredTelemetry` (launch stats, system version, device ID, usage/update metadata) | 126.6 ms |
+| `startupDeferredToolbarRebuild` | 83.1 ms |
+| `startupSetMaxSizeAndCenter` | 54.9 ms |
+| `startupDeferredIACoreExtraction` | 51.2 ms |
+| `startupUriSelectNavigationItem` | 27.4 ms |
+| `startupDeferredPluginLoad` | 18.8 ms |
+| `startupDeferredFileAssociation` | 18.7 ms |
+| `startupDeferredPluginServiceInit` | 6.8 ms |
+| `startupDeferredUploadHelper` | 3.4 ms |
+| `startupUriExpandNavigationGroup` | 2.1 ms |
+
+The most actionable render attribution is now reproducible: in six of seven source samples, a Render operation was posted during `startupUriExpandNavigationGroup`, then started during `startupUriSelectNavigationItem`, and executed for about 70.8–76.2 ms. Its posting stack starts at `MediaContext.PostRender` and `Visual.PropagateFlags` / `Visual.set_VisualOpacity`, originating from `NavigationViewItem.ShowHideChildren` as the URI handler expands the target navigation group. The synchronous `IsExpanded` setter itself is only about 2.1 ms median; the expensive work is the deferred visual propagation/render operation.
+
+`startupUriSelectNavigationItem` itself costs about 27.4 ms median. `startupDeferredToolbarRebuild` costs about 83.1 ms and is posted at `DispatcherPriority.Loaded`; this is a separate UI-thread burst that can compete with initial settings navigation. `startupDeferredTelemetry` is about 126.6 ms median and consists of launch-stat recording plus system/device/usage/update metadata reads and logging. IACore extraction is about 51.2 ms median on source, though it varies significantly by runtime/package variant.
+
+The overall one-second preload wait remains about 1007.6 ms median, so the timer is not the bottleneck. These explicit scopes now distinguish synchronous/awaited method durations from queue wait and from the follow-up Render operation. They do not yet prove which nested WPF visual delegate consumes every millisecond.
+
 ## Four-tier preload candidate benchmark (community PR #911)
 
 UI.WPF.Modern run #52047044334 passed the build, package-consumer tests, and seven fresh-process SettingsWindow samples per variant against community candidate revision `e3f04f144f8433662e8cf3e52d258437ad6b7e34`.
