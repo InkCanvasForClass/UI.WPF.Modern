@@ -177,7 +177,7 @@ jobs:
         shell: pwsh
         run: |
           $runtimes = dotnet --list-runtimes
-          if ($runtimes -notmatch "Microsoft\\.WindowsDesktop\\.App 6\\.0\\.") {
+          if (-not ($runtimes -like "*Microsoft.WindowsDesktop.App 6.0.*")) {
             $installer = Join-Path $env:RUNNER_TEMP "dotnet-install.ps1"
             Invoke-WebRequest "https://dot.net/v1/dotnet-install.ps1" -OutFile $installer
             & $installer -Runtime windowsdesktop -Version 6.0.36 -InstallDir $env:DOTNET_ROOT -NoPath
@@ -246,7 +246,7 @@ jobs:
         run: |
           msbuild tests/NavigationViewVirtualizationExperiment/NavigationViewVirtualizationExperiment.csproj -restore -p:Configuration=Release "-p:Platform=Any CPU"
           if ($LASTEXITCODE -ne 0) { throw "NavigationView matrix build failed." }
-          & "$env:GITHUB_WORKSPACE\\tests\\NavigationViewVirtualizationExperiment\\bin\\Any CPU\\Release\\net6.0-windows10.0.18362.0\\NavigationViewVirtualizationExperiment.exe"
+          & (Join-Path $env:GITHUB_WORKSPACE "tests\NavigationViewVirtualizationExperiment\bin\Any CPU\Release\net6.0-windows10.0.18362.0\NavigationViewVirtualizationExperiment.exe")
           if ($LASTEXITCODE -ne 0) { throw "NavigationView matrix failed." }
 
       - name: Upload NavigationView virtualization matrix
