@@ -82,6 +82,14 @@ A separate `Loaded` queue outlier was associated with ICC `AutoFontSizeHelper.On
 
 These values are a diagnostic snapshot, not a controlled before/after claim. CI runner load varied between runs, and posting stacks are caller-side clues rather than direct delegate identity.
 
+## InitializeComponent measurement interpretation
+
+The production `InitializeComponent()` timer now stops immediately when the XAML method returns. Resource inventory is scanned outside that interval and reported separately, so key enumeration is not charged to XAML construction.
+
+In the latest seven-sample run against `community/net6` (run #52035103222), the median pure `InitializeComponent` time was approximately 343 ms with the official 0.11.0 package and 446 ms with repository source. The resource inventory scans themselves were small: approximately 0.87 / 0.30 ms (before / after) for the official package and 0.89 / 0.32 ms for source. The inventory changed from 92 to 93 dictionaries and 3269 to 3273 keys; implicit-style count remained 62.
+
+The SettingsWindow XAML is a roughly 34 KB object tree containing about 190 markup elements, including 45 `NavigationViewItem` nodes and 45 `FontIcon` nodes, a `NavigationView`, `AutoSuggestBox`, content `Frame`, and `InfoBar`. This makes control-tree construction a more plausible optimization target than resource dictionary enumeration. These counts do not isolate which individual control accounts for the measured duration, and the official NuGet 0.11.0 / repository-source comparison also spans different library revisions.
+
 ## Per-page preload attribution
 
 Each synchronous page construction inside `PreloadAllPagesAsync` is recorded as
