@@ -185,9 +185,12 @@ jobs:
           }
           dotnet --list-runtimes
 
-      - name: Checkout community net6 (merged tiered preload baseline)
+      - name: Checkout community four-tier preload candidate
         shell: pwsh
-        run: git clone --depth 1 --branch net6 https://github.com/InkCanvasForClass/community.git community
+        run: |
+          git clone --depth 1 --branch net6 https://github.com/InkCanvasForClass/community.git community
+          git -C community fetch --depth 1 origin pull/911/head
+          git -C community checkout FETCH_HEAD
 
       - name: Build and benchmark official NuGet versus repository source
         shell: pwsh
